@@ -1,6 +1,7 @@
-﻿# Publishes a new version: runs the engine tests, builds the APK, checks it, and creates a release
-# on github.com/ToprakEsen/Okey-releases (public, APKs only). Every phone with Okey picks it up as
-# an update by itself (Updater.java checks that repo's latest release).
+﻿# Publishes a new version: runs the engine tests, builds the APK, checks it, commits it as
+# apk\Okey.apk, pushes to github.com/ToprakEsen/Okey and creates a release on
+# github.com/ToprakEsen/Okey-releases. Every phone with Okey picks it up as an update by itself
+# (Updater.java checks that repo's latest release).
 # Usage:  .\release.ps1 -Version 1.1.0 [-Notes "What changed"]
 param(
     [Parameter(Mandatory = $true)][string]$Version,
@@ -65,8 +66,10 @@ $sha = (Get-FileHash "dist-release\Okey.apk" -Algorithm SHA256).Hash.ToLower()
 [IO.File]::WriteAllText("$PSScriptRoot\dist-release\Okey.apk.sha256", "$sha  Okey.apk`n")
 Write-Host "Checked: version $Version, signed CN=Okey, SHA256 $sha"
 
-# ---- record the version and publish
-Invoke-Native { git add gradle.properties } | Out-Null
+# ---- record the version and publish (apk\Okey.apk in the code repo = the latest release)
+New-Item -ItemType Directory -Force apk | Out-Null
+Copy-Item "dist-release\Okey.apk" "apk\Okey.apk" -Force
+Invoke-Native { git add gradle.properties apk/Okey.apk } | Out-Null
 Invoke-Native { git commit -q -m "Version $Version" } | Out-Null
 Invoke-Native { git tag $tag } | Out-Null
 if (Invoke-Native { git remote }) {

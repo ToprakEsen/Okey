@@ -1,30 +1,145 @@
-# Okey (Android)
+<div align="center">
 
-Klasik okey ve 101 okey; üç bilgisayar rakibe karşı, internetsiz. Java, ek kütüphane yok, APK ~70 KB.
+# 🀄 Okey
 
-- **Klasik:** 14/15 taş, gösterge, okey atarak bitiş (x2), çifte gitme, 12-13-1. Herkes 20 puanla (ayarlanabilir) başlar.
-- **101:** 21/22 taş, 101 ya da 5 çiftle açma, per açma, işleme, işlek taş / okey atma cezası, çiftten açanlara x2, el sayısı ayarlanabilir.
-- Ekran: iki sıralı ıstaka, sürükle-bırak, Seri Diz / Çift Diz, iki kez dokunarak atma, ipuçları (Aç (puan), Bitir), puan tablosu, istatistik, ses ve titreşim.
-- Botlar: tam arama yapan per çözücüyle (`game/Solver.java`) el değerlendirir; Kolay / Orta / Zor.
+**Klasik okey ve 101 okey, Android için.**
+Üç bilgisayar rakibe karşı oyna; internet gerekmez, reklam yok, hesap yok.
+
+[![İndir](https://img.shields.io/badge/İndir-Okey.apk-E8B04B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ToprakEsen/Okey/raw/main/apk/Okey.apk)
+[![Son sürüm](https://img.shields.io/github/v/release/ToprakEsen/Okey-releases?style=for-the-badge&label=s%C3%BCr%C3%BCm&color=11463F)](https://github.com/ToprakEsen/Okey-releases/releases/latest)
+![Android 8+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)
+![Boyut](https://img.shields.io/badge/boyut-70%20KB-555?style=for-the-badge)
+
+<img src="docs/menu.png" width="720" alt="Ana menü">
+
+</div>
+
+---
+
+## Kurulum
+
+1. **[Okey.apk](https://github.com/ToprakEsen/Okey/raw/main/apk/Okey.apk)** dosyasını telefona indir
+   (ya da [Releases](https://github.com/ToprakEsen/Okey-releases/releases/latest) sayfasından).
+2. Dosyayı aç. Android "bilinmeyen kaynaktan yükleme" izni isterse ver.
+3. Hepsi bu. Yeni sürümler bundan sonra **kendiliğinden** gelir (aşağıya bak).
+
+## Oyun modları
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### Klasik Okey
+- Başlayan 15, diğerleri 14 taş alır
+- Gösterge ve okey, **sahte okey** (yıldızlı taş)
+- 14 taşın hepsi per olunca bitir; **12-13-1** geçerli
+- **Okey atarak bitiş** (x2), **çifte gitme** (7 çift)
+- Göstergeyi göster: rakiplerden 1 puan düşer
+- Herkes 20 puanla başlar (10 / 20 / 30 seçilebilir); 0'a inen olunca oyun biter
+
+</td>
+<td width="50%" valign="top">
+
+### 101 Okey
+- Başlayan 22, diğerleri 21 taş alır
+- Elini **101 puanla** ya da **5 çiftle** aç
+- Açtıktan sonra yeni per koy, yerdeki perlere **işle**
+- Soldaki taşı ancak aynı el kullanacaksan alabilirsin
+- **İşlek taş** ya da **okey** atmak 101 ceza
+- Okeyle bitiş ve çiftten açanlara cezalar **iki katı**
+- 1 / 3 / 5 / 7 / 9 el; toplam cezası en az olan kazanır
+
+</td>
+</tr>
+</table>
+
+<p align="center">
+  <img src="docs/klasik.png" width="49%" alt="Klasik okey masası">
+  <img src="docs/yuzbir.png" width="49%" alt="101 okey masası">
+</p>
+
+## Özellikler
+
+| | |
+|---|---|
+| 🎯 **İki sıralı ıstaka** | Taşları sürükle-bırakla diz; bir taşa iki kez dokunmak onu atar |
+| 🧩 **Seri Diz / Çift Diz** | Perleri ya da çiftleri tek dokunuşla yan yana dizer (101'de açılışta en çok puanı getirecek perleri öne alır) |
+| 💡 **İpuçları** | "Aç (133)" düğmesi açılış puanını, "Bitir" elin bittiğini gösterir |
+| 🤖 **Üç seviye rakip** | Kolay, Orta, Zor: botlar elini her hamlede baştan değerlendirir |
+| 📊 **Puan tablosu ve istatistik** | Her elin sonucu, kazanan el, oynanan ve kazanılan oyunlar |
+| 🔔 **Ses ve titreşim** | Taş sesi uygulamanın içinde üretilir; ikisi de kapatılabilir |
+| 🔄 **Otomatik güncelleme** | Yeni sürümü kendisi indirir, doğrular ve kurar |
+
+<p align="center">
+  <img src="docs/puan-tablosu.png" width="720" alt="El sonu puan tablosu">
+</p>
 
 ## Otomatik güncelleme
 
-Uygulama her açılışta (en çok 3 saatte bir) `github.com/ToprakEsen/Okey-releases` deposunun son sürümüne bakar,
-yeni APK'yı indirir, SHA256'sını doğrular ve ana menüdeyken kendisi kurar (oyun ortasında kurmaz).
-Yalnızca aynı anahtarla imzalanmış APK'lar birbirini güncelleyebilir.
+Uygulama açılınca (en sık 3 saatte bir) [Okey-releases](https://github.com/ToprakEsen/Okey-releases/releases)
+deposundaki son sürüme bakar. Yeni sürüm varsa:
 
-## Derleme ve yayın
+1. APK'yı arka planda indirir,
+2. **SHA256** değerini sürümle birlikte yayınlanan `.sha256` dosyasıyla karşılaştırır,
+3. ana menüdeyken kurar. Oyun ortasında asla kurmaz.
+
+Yalnız aynı anahtarla imzalanmış APK'lar birbirini güncelleyebilir, yani güncellemeyi başkası yapamaz.
+Ayarlar'dan kapatılabilir; ana menünün altındaki sürüm yazısına dokunarak elle de denetlenir.
+
+## Kaynaktan derleme
+
+Gerekenler: JDK 17+ ve Android SDK (platform 36). Başka kütüphane yok.
 
 ```powershell
-.\build.ps1 [-Debug] [-Test]          # dist\Okey.apk
+.\build.ps1            # dist\Okey.apk
+.\build.ps1 -Test      # önce motor testleri
+.\build.ps1 -Debug     # dist\Okey-debug.apk
+```
+
+Yeni sürüm yayınlamak (testler → derleme → sürüm ve imza kontrolü → `apk\Okey.apk` → commit + etiket → GitHub Release):
+
+```powershell
 .\release.ps1 -Version 1.1.0 -Notes "Ne değişti"
 ```
 
-`release.ps1`: motor testleri → derleme → sürüm/imza kontrolü → commit + etiket → `Okey-releases`'e GitHub Release
-(APK + `.sha256`). İmza anahtarı repo dışında: `%USERPROFILE%\.okey\` (okey-release.jks + keystore.properties). Kaybolursa
-yüklü uygulamalar güncellenemez; asla commit'lenmez.
+İmza anahtarı depoda değildir: `%USERPROFILE%\.okey\` (okey-release.jks + keystore.properties).
+Anahtarı olmayan biri derlerse APK hata ayıklama anahtarıyla imzalanır ve yüklü uygulamayı güncelleyemez.
 
-## Test
+## Proje yapısı
 
-- `.\gradlew.bat testReleaseUnitTest`: çözücü testleri + 300'er bot-bot klasik ve 101 oyunu (106 taşın hiçbiri kaybolmuyor, botlar takılmıyor).
-- Emülatörde hızlı deneme: `adb shell am start -n io.github.toprakesen.okey/.MainActivity --es demo 101` (ya da `classic`): botlar senin koltuğunu da oynar.
+```
+app/src/main/java/io/github/toprakesen/okey/
+├── game/            Oyun motoru (Android'den bağımsız, JUnit ile test edilir)
+│   ├── Game.java      Kurallar, el akışı, puanlama (klasik + 101)
+│   ├── Solver.java    Per çözücü: okeyli set/seri araması, 101 açılış puanı
+│   ├── Bot.java       Bilgisayar rakipler
+│   ├── Meld.java      Yerdeki perler ve işleme
+│   └── Player.java    Oyuncu ve 2×15 ıstaka
+├── GameView.java    Masa: çizim, animasyon, sürükle-bırak
+├── TileArt.java     Taş çizimi
+├── MainActivity.java  Menü, ayarlar, kurallar, el sonu ekranları
+├── Updater.java     GitHub Releases'ten güncelleme
+└── Sounds.java      Sentezlenen taş sesi
+```
+
+## Testler
+
+```powershell
+.\gradlew.bat testReleaseUnitTest
+```
+
+Çözücü testlerine ek olarak her moddan **300 bot-bot oyunu** oynatır ve her hamleden sonra 106 taşın her birinin
+tek bir yerde durduğunu, botların takılmadığını ve yerdeki her perin geçerli olduğunu denetler.
+
+Emülatörde hızlı deneme (botlar senin yerine de oynar):
+
+```powershell
+adb shell am start -n io.github.toprakesen.okey/.MainActivity --es demo 101   # ya da classic
+```
+
+## Kurallar hakkında
+
+Okey kuralları masadan masaya değişir. Temel olarak [pagat.com](https://www.pagat.com/rummy/okey.html)
+([101](https://pagat.com/rummy/okey101.html)) alındı. Bir farkı var: 101'de yerde taş biterse
+pagat puan yazmaz; burada yaygın masa kuralı uygulanır: açamayan 202, açan elinde kalanın toplamını yazar.
+Kuralların tamamı uygulamadaki **Kurallar** ekranında.
