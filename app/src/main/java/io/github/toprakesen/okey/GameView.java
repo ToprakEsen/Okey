@@ -1,0 +1,980 @@
+package io.github.toprakesen.okey;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+import io.github.toprakesen.okey.game.Bot;
+import io.github.toprakesen.okey.game.Game;
+import io.github.toprakesen.okey.game.Meld;
+import io.github.toprakesen.okey.game.Player;
+import io.github.toprakesen.okey.game.Solver;
+import io.github.toprakesen.okey.game.Tile;
+
+/**
+ * The table: three computer players (right, top, left), the pile and indicator at the top, discard
+ * piles in the corners, the 101 melds in the middle and the player's two-row rack at the bottom.
+ * Tiles are dragged on the rack, to the right-hand pile (discard), to the middle (classic finish)
+ * or onto a meld (101 işleme); taps select, a double tap discards.
+ */
+@SuppressLint("ViewConstructor")
+final class GameView extends View implements Game.Listener {
+
+    interface Host {
+        void onMenu();
+        void onHandEnd(Game.HandResult r);
+        void confirm(String message, String yes, Runnable onYes);
+        void toast(String s);
+    }
+
+    private final Game g;
+    private final Bot[] bots = new Bot[4];
+    private final Host host;
+    private final Prefs prefs;
+    private final Sounds sounds;
+    private final TileArt art = new TileArt();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final float dp;
+
+    // layout
+    private float W, H, tw, th, ptw, pth, margin, seatR, btnH;
+    private final RectF rack = new RectF();
+    private final RectF[] slots = new RectF[Player.SLOTS];
+    private final RectF stockRect = new RectF(), indRect = new RectF(), okeyRect = new RectF();
+    private final RectF[] piles = new RectF[4];
+    private final float[] seatX = new float[4], seatY = new float[4];
+    private final RectF meldArea = new RectF(), finishZone = new RectF(), menuBtn = new RectF(), scoreBtn = new RectF();
+    private float statusY;
+
+    // paints
+    private final Paint bg = new Paint(), vignette = new Paint(), wood = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ledge = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint dash = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF tmp = new RectF(), tmp2 = new RectF();
+
+    // buttons
+    private static final class Btn {
+        final String label; final Runnable act; final boolean primary; final RectF r = new RectF();
+        Btn(String label, boolean primary, Runnable act) { this.label = label; this.primary = primary; this.act = act; }
+    }
+    private final List<Btn> buttons = new ArrayList<>();
+    private Btn pressed;
+
+    // hints recomputed when the state changes
+    private Tile finishTile;
+    private int openValue = -1;
+    private boolean pairsReady;
+
+    // interaction
+    private final Set<Tile> selected = new LinkedHashSet<>();
+    private enum Src { NONE, RACK, STOCK, DISCARD }
+    private Src src = Src.NONE;
+    private int dragSlot = -1;
+    private Tile dragTile;
+    private boolean dragging;
+    private float downX, downY, curX, curY, grabDX, grabDY;
+    private long lastTapTime;
+    private Tile lastTapTile;
+    private boolean suppressFly;
+
+    // animation
+    private static final class Fly {
+        Tile t; boolean face; float x0, y0, w0, x1, y1, w1; long start, dur;
+    }
+    private final List<Fly> flies = new ArrayList<>();
+    private final Set<Integer> hidden = new HashSet<>();
+    private final DecelerateInterpolator ease = new DecelerateInterpolator(1.6f);
+    private String banner;
+    private int bannerColor;
+    private long bannerUntil;
+
+    private final List<RectF> meldBoxes = new ArrayList<>();
+    private final List<List<RectF>> meldTiles = new ArrayList<>();
+
+    GameView(Context c, Game game, int level, Host host, Prefs prefs, Sounds sounds) {
+        super(c);
+        this.g = game;
+        this.host = host;
+        this.prefs = prefs;
+        this.sounds = sounds;
+        dp = c.getResources().getDisplayMetrics().density;
+        long seed = System.nanoTime();
+        for (int i = 1; i < 4; i++) bots[i] = new Bot(level, seed + i);
+        for (int i = 0; i < Player.SLOTS; i++) slots[i] = new RectF();
+        for (int i = 0; i < 4; i++) piles[i] = new RectF();
+        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        stroke.setStyle(Paint.Style.STROKE);
+        dash.setStyle(Paint.Style.STROKE);
+        g.setListener(this);
+        setHapticFeedbackEnabled(true);
+    }
+
+    void start() {
+        g.startHand();
+        refresh();
+    }
+
+    void stop() {
+        handler.removeCallbacksAndMessages(null);
+        g.setListener(null);
+    }
+
+    void nextHand() {
+        g.nextHand();
+        refresh();
+    }
+
+    // ------------------------------------------------------------------ layout
+
+    @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+        W = w; H = h;
+        margin = H * 0.022f;
+        tw = Math.min(W * 0.80f / 15.4f, H * 0.165f / 1.36f);
+        th = tw * 1.36f;
+        float rackW = tw * 15 + tw * 0.5f, rackH = th * 2 + th * 0.26f;
+        rack.set(W / 2 - rackW / 2, H - rackH - margin * 0.4f, W / 2 + rackW / 2, H - margin * 0.4f);
+        for (int i = 0; i < Player.SLOTS; i++) {
+            int row = i / Player.COLS, col = i % Player.COLS;
+            float x = rack.left + tw * 0.25f + col * tw;
+            float y = rack.top + th * 0.07f + row * (th + th * 0.1f);
+            slots[i].set(x + tw * 0.03f, y, x + tw * 0.97f, y + th);
+        }
+        float side = rack.left;
+        ptw = Math.min(tw * 0.85f, side - margin * 2);
+        pth = ptw * 1.36f;
+        seatR = H * 0.052f;
+        btnH = H * 0.078f;
+
+        setPile(0, (rack.right + W) / 2, rack.centerY() - th * 0.15f);
+        setPile(3, side / 2, rack.centerY() - th * 0.15f);
+        setPile(1, W * 0.86f, H * 0.17f);
+        setPile(2, W * 0.14f, H * 0.17f);
+
+        seatX[1] = W - margin - seatR * 1.3f; seatY[1] = H * 0.43f;
+        seatX[3] = margin + seatR * 1.3f; seatY[3] = H * 0.43f;
+        seatX[2] = W / 2 - tw * 1.6f; seatY[2] = margin + seatR;
+
+        float sx = W / 2 + tw * 0.6f, sy = margin * 0.6f;
+        stockRect.set(sx, sy, sx + ptw, sy + pth);
+        indRect.set(stockRect.right + ptw * 0.45f, sy, stockRect.right + ptw * 1.45f, sy + pth);
+        float ow2 = ptw * 0.62f;
+        okeyRect.set(indRect.right + ptw * 0.5f, sy + pth - ow2 * 1.36f, indRect.right + ptw * 0.5f + ow2, sy + pth);
+
+        menuBtn.set(margin, margin, margin + H * 0.085f, margin + H * 0.085f);
+        scoreBtn.set(W - margin - H * 0.2f, margin, W - margin, margin + H * 0.085f);
+
+        statusY = rack.top - btnH - margin * 1.5f;
+        meldArea.set(W * 0.105f, H * 0.255f, W * 0.895f, statusY - margin * 2.2f);
+        float fw = ptw * 1.5f, fh = pth * 1.25f, fcy = (H * 0.25f + statusY) / 2;
+        finishZone.set(W / 2 - fw / 2, fcy - fh / 2, W / 2 + fw / 2, fcy + fh / 2);
+
+        bg.setShader(new RadialGradient(W / 2, H * 0.42f, Math.max(W, H) * 0.75f,
+                new int[]{0xFF17594F, 0xFF0F3F38, 0xFF082621}, new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+        wood.setShader(new LinearGradient(0, rack.top, 0, rack.bottom,
+                new int[]{0xFFA26B37, 0xFF7E4E26, 0xFF5D3819}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+        ledge.setColor(0xFF4A2C13);
+    }
+
+    private void setPile(int i, float cx, float cy) {
+        piles[i].set(cx - ptw / 2, cy - pth / 2, cx + ptw / 2, cy + pth / 2);
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    @Override protected void onDraw(Canvas c) {
+        long now = SystemClock.uptimeMillis();
+        float pulse = (float) (0.5 + 0.5 * Math.sin(now / 260.0));
+        c.drawRect(0, 0, W, H, bg);
+
+        drawTopBar(c);
+        for (int s = 1; s < 4; s++) drawSeat(c, s, pulse);
+        drawStock(c, pulse);
+        for (int p = 0; p < 4; p++) drawPile(c, p, pulse);
+        if (!g.classic()) drawMelds(c);
+        else drawFinishZone(c);
+        drawStatus(c);
+        layoutButtons();
+        for (Btn b : buttons) drawButton(c, b);
+        drawRack(c, pulse);
+        drawFlies(c, now);
+        if (dragging && dragTile != null) {
+            tmp.set(curX - grabDX, curY - grabDY, curX - grabDX + tw * 1.06f, curY - grabDY + th * 1.06f);
+            if (src == Src.STOCK) art.back(c, tmp, 1f);
+            else art.face(c, tmp, dragTile, g.jokers, g.jokers.isWild(dragTile), false, 1f);
+        }
+        drawBanner(c, now);
+        // keep the turn pulse and animations moving
+        if (!flies.isEmpty()) postInvalidateOnAnimation();
+        else if (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY || now < bannerUntil) postInvalidateDelayed(40);
+    }
+
+    private void drawTopBar(Canvas c) {
+        // menu button
+        fill.setColor(0x26FFFFFF);
+        c.drawRoundRect(menuBtn, menuBtn.height() * 0.3f, menuBtn.height() * 0.3f, fill);
+        fill.setColor(0xFFFFFFFF);
+        float cx = menuBtn.centerX(), cy = menuBtn.centerY(), lw = menuBtn.width() * 0.42f, lh = menuBtn.height() * 0.06f;
+        for (int i = -1; i <= 1; i++) c.drawRoundRect(cx - lw / 2, cy + i * lh * 3.2f - lh / 2, cx + lw / 2, cy + i * lh * 3.2f + lh / 2, lh, lh, fill);
+
+        // score / hand info
+        fill.setColor(0x26FFFFFF);
+        c.drawRoundRect(scoreBtn, scoreBtn.height() * 0.3f, scoreBtn.height() * 0.3f, fill);
+        text.setColor(0xFFFFFFFF);
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTextSize(scoreBtn.height() * 0.3f);
+        String top = g.classic() ? "Klasik" : "101 · El " + g.handNo + "/" + g.handsTotal;
+        String bottom = g.classic() ? g.players[0].total + " puan" : g.players[0].total + " ceza";
+        c.drawText(top, scoreBtn.centerX(), scoreBtn.top + scoreBtn.height() * 0.42f, text);
+        text.setColor(TileArt.GOLD);
+        c.drawText(bottom, scoreBtn.centerX(), scoreBtn.top + scoreBtn.height() * 0.8f, text);
+    }
+
+    private void drawSeat(Canvas c, int s, float pulse) {
+        Player p = g.players[s];
+        float x = seatX[s], y = seatY[s];
+        boolean turn = g.turn == s && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY);
+        int col = TileArt.seatColor(s);
+        if (turn) {
+            fill.setColor(TileArt.withAlpha(col, 0.25f + 0.25f * pulse));
+            c.drawCircle(x, y, seatR * (1.25f + 0.08f * pulse), fill);
+        }
+        fill.setColor(col);
+        c.drawCircle(x, y, seatR, fill);
+        fill.setColor(0x33000000);
+        c.drawCircle(x, y, seatR * 0.82f, fill);
+        text.setColor(0xFFFFFFFF);
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTextSize(seatR * 0.95f);
+        c.drawText(p.name.substring(0, 1).toUpperCase(), x, y + seatR * 0.34f, text);
+
+        // name, tile count, status under the avatar (above it for the top seat's right side)
+        text.setTextSize(seatR * 0.42f);
+        text.setColor(0xFFFFFFFF);
+        float ny = y + seatR * 1.62f;
+        if (s == 2) { text.setTextAlign(Paint.Align.LEFT); c.drawText(p.name, x + seatR * 1.35f, y - seatR * 0.05f, text); }
+        else c.drawText(p.name, x, ny, text);
+        String info = p.count() + " taş · " + (g.classic() ? p.total + " p" : p.total + " c");
+        text.setTextSize(seatR * 0.34f);
+        text.setColor(0xCCFFFFFF);
+        if (s == 2) c.drawText(info, x + seatR * 1.35f, y + seatR * 0.45f, text);
+        else c.drawText(info, x, ny + seatR * 0.48f, text);
+        if (!g.classic() && p.opened) {
+            String b = p.pairsOpened ? "ÇİFT" : "AÇTI";
+            text.setTextSize(seatR * 0.3f);
+            float bw = text.measureText(b) + seatR * 0.35f, bh = seatR * 0.46f;
+            float bx = s == 2 ? x + seatR * 1.35f : x - bw / 2, by = s == 2 ? y + seatR * 0.62f : ny + seatR * 0.72f;
+            fill.setColor(p.pairsOpened ? 0xFF9D8DF1 : 0xFF3FB27F);
+            tmp.set(bx, by, bx + bw, by + bh);
+            c.drawRoundRect(tmp, bh / 2, bh / 2, fill);
+            text.setColor(0xFF0B2E2A);
+            text.setTextAlign(Paint.Align.CENTER);
+            c.drawText(b, tmp.centerX(), tmp.bottom - bh * 0.27f, text);
+        }
+    }
+
+    private boolean myDraw() { return g.turn == 0 && g.phase == Game.Phase.DRAW; }
+    private boolean myPlay() { return g.turn == 0 && g.phase == Game.Phase.PLAY; }
+
+    private void drawStock(Canvas c, float pulse) {
+        int n = g.stock.size();
+        if (n > 0) {
+            int layers = Math.min(3, n);
+            for (int i = layers - 1; i >= 0; i--) {
+                tmp.set(stockRect);
+                tmp.offset(i * ptw * 0.05f, i * ptw * 0.05f);
+                art.back(c, tmp, 1f);
+            }
+            if (myDraw()) glow(c, stockRect, pulse);
+        } else {
+            dash.setColor(0x44FFFFFF);
+            dash.setStrokeWidth(dp * 1.5f);
+            dash.setPathEffect(new DashPathEffect(new float[]{dp * 5, dp * 4}, 0));
+            c.drawRoundRect(stockRect, ptw * 0.13f, ptw * 0.13f, dash);
+        }
+        label(c, n + " taş", stockRect.centerX(), stockRect.bottom + pth * 0.24f);
+        if (g.indicator != null) {
+            art.face(c, indRect, g.indicator, g.jokers, false, false, 1f);
+            label(c, "Gösterge", indRect.centerX(), indRect.bottom + pth * 0.24f);
+            art.faceOf(c, okeyRect, g.jokers.color, g.jokers.num, true, false, 1f);
+            label(c, "Okey", okeyRect.centerX(), indRect.bottom + pth * 0.24f);
+        }
+    }
+
+    private void label(Canvas c, String s, float x, float y) {
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTextSize(pth * 0.17f);
+        text.setColor(0xB3FFFFFF);
+        c.drawText(s, x, y, text);
+    }
+
+    private void glow(Canvas c, RectF r, float pulse) {
+        stroke.setColor(TileArt.withAlpha(TileArt.GOLD, 0.45f + 0.5f * pulse));
+        stroke.setStrokeWidth(dp * 3f);
+        tmp2.set(r.left - dp * 4, r.top - dp * 4, r.right + dp * 4, r.bottom + dp * 4);
+        c.drawRoundRect(tmp2, r.width() * 0.18f, r.width() * 0.18f, stroke);
+    }
+
+    private void drawPile(Canvas c, int p, float pulse) {
+        RectF r = piles[p];
+        List<Tile> pile = g.discards[p];
+        int shown = 0;
+        Tile top = null;
+        for (int i = pile.size() - 1; i >= 0 && shown < 2; i--) {
+            Tile t = pile.get(i);
+            if (hidden.contains(t.id)) continue;
+            if (top == null) top = t;
+            shown++;
+        }
+        if (top == null) {
+            dash.setColor(0x33FFFFFF);
+            dash.setStrokeWidth(dp * 1.5f);
+            dash.setPathEffect(new DashPathEffect(new float[]{dp * 5, dp * 4}, 0));
+            c.drawRoundRect(r, ptw * 0.13f, ptw * 0.13f, dash);
+        } else {
+            if (pile.size() > 1) {
+                Tile under = pile.get(pile.size() - 2);
+                if (!hidden.contains(under.id) && under != top) {
+                    tmp.set(r);
+                    tmp.offset(-ptw * 0.08f, -ptw * 0.08f);
+                    art.face(c, tmp, under, g.jokers, false, false, 0.55f);
+                }
+            }
+            art.face(c, r, top, g.jokers, g.jokers.isWild(top), false, 1f);
+        }
+        if (p == 3 && myDraw() && g.takeable(0) != null) glow(c, r, pulse);
+        if (p == 0 && myPlay()) {
+            dash.setColor(TileArt.withAlpha(TileArt.GOLD, 0.6f));
+            dash.setStrokeWidth(dp * 2f);
+            dash.setPathEffect(new DashPathEffect(new float[]{dp * 6, dp * 4}, 0));
+            tmp.set(r.left - dp * 6, r.top - dp * 6, r.right + dp * 6, r.bottom + dp * 6);
+            c.drawRoundRect(tmp, ptw * 0.2f, ptw * 0.2f, dash);
+        }
+        String l = p == 0 ? "At" : p == 3 ? "Al" : null;
+        if (l != null) label(c, l, r.centerX(), r.bottom + pth * 0.26f);
+    }
+
+    private void drawFinishZone(Canvas c) {
+        if (!myPlay()) return;
+        boolean hot = dragging && src == Src.RACK && finishZone.contains(curX, curY);
+        dash.setColor(hot ? TileArt.GOLD : 0x55FFFFFF);
+        dash.setStrokeWidth(dp * 2f);
+        dash.setPathEffect(new DashPathEffect(new float[]{dp * 7, dp * 5}, 0));
+        c.drawRoundRect(finishZone, ptw * 0.25f, ptw * 0.25f, dash);
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTextSize(pth * 0.18f);
+        text.setColor(hot ? TileArt.GOLD : 0x88FFFFFF);
+        c.drawText("Bitir", finishZone.centerX(), finishZone.centerY() + pth * 0.06f, text);
+    }
+
+    private void layoutMelds() {
+        meldBoxes.clear();
+        meldTiles.clear();
+        if (g.table.isEmpty()) return;
+        float mw = tw * 0.56f;
+        for (int attempt = 0; attempt < 12; attempt++) {
+            if (tryLayoutMelds(mw)) return;
+            mw *= 0.9f;
+        }
+        tryLayoutMelds(mw);
+    }
+
+    private boolean tryLayoutMelds(float mw) {
+        meldBoxes.clear();
+        meldTiles.clear();
+        float mh = mw * 1.36f, gap = mw * 0.55f, rowGap = mh * 0.28f;
+        float x = meldArea.left, y = meldArea.top;
+        for (Meld m : g.table) {
+            float w = m.tiles.size() * mw;
+            if (x + w > meldArea.right && x > meldArea.left) { x = meldArea.left; y += mh + rowGap; }
+            List<RectF> rs = new ArrayList<>();
+            for (int i = 0; i < m.tiles.size(); i++) rs.add(new RectF(x + i * mw + mw * 0.03f, y, x + (i + 1) * mw - mw * 0.03f, y + mh));
+            meldBoxes.add(new RectF(x - gap * 0.3f, y - rowGap * 0.3f, x + w + gap * 0.3f, y + mh + rowGap * 0.3f));
+            meldTiles.add(rs);
+            x += w + gap;
+        }
+        return y + mh <= meldArea.bottom;
+    }
+
+    private void drawMelds(Canvas c) {
+        layoutMelds();
+        int hot = dragging && src == Src.RACK ? meldAt(curX, curY) : -1;
+        for (int i = 0; i < meldTiles.size() && i < g.table.size(); i++) {
+            Meld m = g.table.get(i);
+            List<RectF> rs = meldTiles.get(i);
+            RectF box = meldBoxes.get(i);
+            fill.setColor(TileArt.withAlpha(TileArt.seatColor(m.owner), i == hot ? 0.45f : 0.16f));
+            c.drawRoundRect(box, box.height() * 0.12f, box.height() * 0.12f, fill);
+            for (int k = 0; k < rs.size(); k++) {
+                Tile t = m.tiles.get(k);
+                if (hidden.contains(t.id)) continue;
+                art.face(c, rs.get(k), t, g.jokers, g.jokers.isWild(t), false, 1f);
+            }
+        }
+        if (g.table.isEmpty()) {
+            text.setTextAlign(Paint.Align.CENTER);
+            text.setTextSize(pth * 0.17f);
+            text.setColor(0x55FFFFFF);
+            c.drawText("Açılan perler burada görünür · Açmak için en az 101 ya da 5 çift", W / 2, meldArea.centerY(), text);
+        }
+    }
+
+    private int meldAt(float x, float y) {
+        for (int i = 0; i < meldBoxes.size(); i++) if (meldBoxes.get(i).contains(x, y)) return i;
+        return -1;
+    }
+
+    private String statusText() {
+        if (g.phase == Game.Phase.HAND_OVER || g.phase == Game.Phase.GAME_OVER) return "El bitti";
+        if (g.turn != 0) return g.players[g.turn].name + " oynuyor…";
+        if (g.phase == Game.Phase.DRAW)
+            return g.takeable(0) != null ? "Sıra sende: desteden çek ya da soldaki taşı al" : "Sıra sende: desteden taş çek";
+        if (g.classic()) {
+            if (finishTile != null) return "Elin bitiyor! Taşı ortadaki Bitir alanına sürükle";
+            return "Bir taş at: sağdaki alana sürükle ya da iki kez dokun";
+        }
+        Player me = g.players[0];
+        if (g.mustUse != null) return "Aldığın taşı bu el yere koymalısın (Aç / Per Aç / perlere sürükle)";
+        if (!me.opened) return openValue >= Game.OPEN_MIN ? "Açabilirsin: " + openValue + " puan hazır" : "Elindeki perler: " + Math.max(openValue, 0) + " / 101 · bir taş at";
+        return "İşlemek için taşı yerdeki pere sürükle · sonra bir taş at";
+    }
+
+    private void drawStatus(Canvas c) {
+        String s = statusText();
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTextSize(btnH * 0.36f);
+        float w = text.measureText(s) + btnH * 0.8f, h = btnH * 0.62f;
+        tmp.set(W / 2 - w / 2, statusY - h / 2, W / 2 + w / 2, statusY + h / 2);
+        fill.setColor(0x4D000000);
+        c.drawRoundRect(tmp, h / 2, h / 2, fill);
+        text.setColor(g.turn == 0 ? 0xFFFFFFFF : 0xB3FFFFFF);
+        c.drawText(s, W / 2, statusY + btnH * 0.13f, text);
+    }
+
+    private void drawRack(Canvas c, float pulse) {
+        float rad = th * 0.16f;
+        fill.setColor(0x55000000);
+        tmp.set(rack.left + dp * 2, rack.top + dp * 5, rack.right + dp * 2, rack.bottom + dp * 5);
+        c.drawRoundRect(tmp, rad, rad, fill);
+        c.drawRoundRect(rack, rad, rad, wood);
+        if (g.turn == 0 && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY)) {
+            stroke.setColor(TileArt.withAlpha(TileArt.GOLD, 0.35f + 0.4f * pulse));
+            stroke.setStrokeWidth(dp * 2.5f);
+            c.drawRoundRect(rack, rad, rad, stroke);
+        }
+        for (int row = 0; row < Player.ROWS; row++) {
+            RectF s0 = slots[row * Player.COLS];
+            c.drawRect(rack.left + tw * 0.12f, s0.bottom - th * 0.02f, rack.right - tw * 0.12f, s0.bottom + th * 0.05f, ledge);
+        }
+        Player me = g.players[0];
+        int hoverSlot = dragging && (src != Src.NONE) ? slotAt(curX, curY) : -1;
+        if (hoverSlot >= 0) {
+            fill.setColor(0x33FFFFFF);
+            c.drawRoundRect(slots[hoverSlot], tw * 0.12f, tw * 0.12f, fill);
+        }
+        for (int i = 0; i < Player.SLOTS; i++) {
+            Tile t = me.rack[i];
+            if (t == null || hidden.contains(t.id)) continue;
+            if (dragging && src == Src.RACK && i == dragSlot) continue;
+            boolean sel = selected.contains(t);
+            tmp.set(slots[i]);
+            if (sel) tmp.offset(0, -th * 0.12f);
+            boolean must = t == g.mustUse;
+            art.face(c, tmp, t, g.jokers, g.jokers.isWild(t) || must, sel, 1f);
+        }
+    }
+
+    private void drawFlies(Canvas c, long now) {
+        for (int i = flies.size() - 1; i >= 0; i--) {
+            Fly f = flies.get(i);
+            float k = Math.min(1f, (now - f.start) / (float) f.dur);
+            if (k < 0) continue;
+            if (k >= 1f) { flies.remove(i); hidden.remove(f.t.id); continue; }
+            float e = ease.getInterpolation(k);
+            float x = f.x0 + (f.x1 - f.x0) * e, y = f.y0 + (f.y1 - f.y0) * e, w = f.w0 + (f.w1 - f.w0) * e;
+            tmp.set(x - w / 2, y - w * 0.68f, x + w / 2, y + w * 0.68f);
+            if (f.face) art.face(c, tmp, f.t, g.jokers, false, false, 1f);
+            else art.back(c, tmp, 1f);
+        }
+    }
+
+    private void drawBanner(Canvas c, long now) {
+        if (banner == null || now > bannerUntil) return;
+        float a = Math.min(1f, (bannerUntil - now) / 300f);
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTextSize(btnH * 0.4f);
+        float w = text.measureText(banner) + btnH, h = btnH * 0.8f;
+        // between the top row (pile, indicator) and the melds
+        float y = Math.min(H * 0.215f, meldArea.top - h * 0.55f);
+        tmp.set(W / 2 - w / 2, y - h / 2, W / 2 + w / 2, y + h / 2);
+        fill.setColor(TileArt.withAlpha(bannerColor, 0.92f * a));
+        c.drawRoundRect(tmp, h / 2, h / 2, fill);
+        text.setColor(TileArt.withAlpha(0xFFFFFFFF, a));
+        c.drawText(banner, W / 2, y + btnH * 0.14f, text);
+    }
+
+    private void showBanner(String s, int color) {
+        banner = s;
+        bannerColor = color;
+        bannerUntil = SystemClock.uptimeMillis() + 2200;
+        invalidate();
+    }
+
+    // ------------------------------------------------------------------ buttons
+
+    private void layoutButtons() {
+        buttons.clear();
+        boolean live = g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY;
+        if (!live) return;
+        Player me = g.players[0];
+        buttons.add(new Btn("Seri Diz", false, this::arrangeRuns));
+        buttons.add(new Btn("Çift Diz", false, this::arrangePairs));
+        if (g.canShow(0)) buttons.add(new Btn("Göster", true, () -> act(g.showIndicator(0))));
+        if (myPlay()) {
+            if (g.classic()) {
+                if (finishTile != null || selected.size() == 1) buttons.add(new Btn("Bitir", finishTile != null, this::finishClassic));
+            } else {
+                if (g.mustUse != null) buttons.add(new Btn("Geri Bırak", false, () -> act(g.returnDiscard(0))));
+                if (!me.opened) {
+                    buttons.add(new Btn(openValue >= 0 ? "Aç (" + openValue + ")" : "Aç", openValue >= Game.OPEN_MIN, this::openRuns));
+                    buttons.add(new Btn("Çift Aç", pairsReady, this::openPairs));
+                } else {
+                    buttons.add(new Btn(selected.size() >= 2 ? "Seçileni Aç" : "Per Aç", false, this::layMelds));
+                }
+            }
+            if (selected.size() == 1) buttons.add(new Btn("At", false, () -> tryDiscard(selected.iterator().next())));
+        }
+        text.setTextSize(btnH * 0.38f);
+        float gap = btnH * 0.22f, total = -gap;
+        float[] ws = new float[buttons.size()];
+        for (int i = 0; i < buttons.size(); i++) { ws[i] = text.measureText(buttons.get(i).label) + btnH * 0.9f; total += ws[i] + gap; }
+        float x = W / 2 - total / 2, y = rack.top - btnH - margin * 0.5f;
+        for (int i = 0; i < buttons.size(); i++) { buttons.get(i).r.set(x, y, x + ws[i], y + btnH); x += ws[i] + gap; }
+    }
+
+    private void drawButton(Canvas c, Btn b) {
+        boolean down = pressed != null && pressed.label.equals(b.label);
+        fill.setColor(b.primary ? (down ? 0xFFC99236 : TileArt.GOLD) : (down ? 0x55FFFFFF : 0x2EFFFFFF));
+        c.drawRoundRect(b.r, btnH / 2, btnH / 2, fill);
+        if (!b.primary) {
+            stroke.setColor(0x40FFFFFF);
+            stroke.setStrokeWidth(dp);
+            c.drawRoundRect(b.r, btnH / 2, btnH / 2, stroke);
+        }
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTextSize(btnH * 0.38f);
+        text.setColor(b.primary ? 0xFF1C1408 : 0xFFFFFFFF);
+        c.drawText(b.label, b.r.centerX(), b.r.centerY() + btnH * 0.13f, text);
+    }
+
+    // ------------------------------------------------------------------ actions
+
+    private void act(String err) {
+        if (err != null) host.toast(err);
+        else { sounds.clack(); selected.clear(); }
+        refresh();
+    }
+
+    private void arrangeRuns() {
+        Player me = g.players[0];
+        List<Tile> h = me.hand();
+        List<List<Tile>> groups = new ArrayList<>();
+        List<Tile> pool = new ArrayList<>(h);
+        if (!g.classic()) {
+            // 101: the sets/runs worth the most points first (what "Aç" would lay)
+            List<List<Tile>> best = Solver.realize(Solver.solve(h, g.jokers, false, Solver.Goal.VALUE, null).groups, h, g.jokers, null);
+            for (List<Tile> x : best) { groups.add(x); pool.removeAll(x); }
+        }
+        Solver.Result r = Solver.solve(pool, g.jokers, g.classic(), Solver.Goal.BOT, null);
+        // full sets/runs first, then two-tile starts
+        for (int pass = 0; pass < 2; pass++)
+            for (Solver.Group gr : r.groups) {
+                if ((gr.kind == Solver.PART) != (pass == 1)) continue;
+                List<Tile> one = new ArrayList<>();
+                for (int k = 0; k < gr.size(); k++)
+                    for (Tile t : pool)
+                        if (gr.wild[k] ? g.jokers.isWild(t) : (!g.jokers.isWild(t) && g.jokers.idx(t) == gr.rep[k])) { one.add(t); pool.remove(t); break; }
+                groups.add(one);
+            }
+        Solver.sortPlain(pool, g.jokers);
+        me.arrange(groups, pool);
+        sounds.clack();
+        invalidate();
+    }
+
+    private void arrangePairs() {
+        Player me = g.players[0];
+        List<Tile> h = me.hand();
+        List<List<Tile>> pairs = Solver.pairGroups(h, g.jokers);
+        List<Tile> rest = new ArrayList<>(h);
+        for (List<Tile> p : pairs) rest.removeAll(p);
+        Solver.sortPlain(rest, g.jokers);
+        me.arrange(pairs, rest);
+        sounds.clack();
+        invalidate();
+    }
+
+    private void finishClassic() {
+        Tile t = selected.size() == 1 ? selected.iterator().next() : finishTile;
+        if (t == null) return;
+        if (finishTile != null && selected.size() == 1 && g.finishClassic(0, t) != null) t = finishTile;
+        act(g.finishClassic(0, t));
+    }
+
+    private void openRuns() {
+        List<List<Tile>> o = g.bestOpening(0);
+        if (o == null) {
+            host.toast(g.mustUse != null
+                    ? "Aldığın taşla birlikte 101'e ulaşan bir açılış yok. Geri bırakabilirsin."
+                    : "Açmak için perlerin toplamı en az 101 olmalı (şu an " + Math.max(openValue, 0) + ").");
+            return;
+        }
+        int total = 0;
+        for (List<Tile> x : o) { Meld m = Meld.build(x, g.jokers, false, 0, false); if (m != null) total += m.value(); }
+        final List<List<Tile>> fo = o;
+        host.confirm(o.size() + " per ile " + total + " puan açılacak. Açılsın mı?", "Aç", () -> act(g.open(0, fo)));
+    }
+
+    private void openPairs() {
+        List<List<Tile>> o = g.bestPairs(0);
+        if (o == null) { host.toast("Çiftten açmak için en az 5 çift gerekli (" + Solver.pairCount(g.players[0].hand(), g.jokers) + " var)."); return; }
+        final List<List<Tile>> fo = o;
+        host.confirm(o.size() + " çiftle açılacak. Çiftten açanın cezaları iki kat yazılır ve sonra yalnız çift koyabilir. Açılsın mı?",
+                "Çift Aç", () -> act(g.openPairs(0, fo)));
+    }
+
+    private void layMelds() {
+        if (selected.size() >= 2) { act(g.layMeld(0, new ArrayList<>(selected))); return; }
+        List<List<Tile>> more = g.moreMelds(0);
+        if (more.isEmpty()) { host.toast(g.players[0].pairsOpened ? "Elinde koyabileceğin çift yok." : "Elinde açılacak per yok. Taşları seçip ya da perlere sürükleyerek işleyebilirsin."); return; }
+        String err = null;
+        for (List<Tile> m : more) { String e = g.layMeld(0, m); if (e != null) err = e; }
+        act(err);
+    }
+
+    private void tryDiscard(Tile t) {
+        String pen = g.discardPenalty(0, t);
+        if (pen != null) { host.confirm(pen + " Yine de atılsın mı?", "At", () -> doDiscard(t)); return; }
+        doDiscard(t);
+    }
+
+    private void doDiscard(Tile t) {
+        String e = g.discard(0, t);
+        if (e != null) { host.toast(e); refresh(); return; }
+        selected.clear();
+        refresh();
+    }
+
+    /** Recompute hints and let the computer players move if it is their turn. */
+    private void refresh() {
+        finishTile = null;
+        openValue = -1;
+        pairsReady = false;
+        if (myPlay()) {
+            if (g.classic()) finishTile = g.finishingTile(0);
+            else if (!g.players[0].opened) {
+                openValue = g.bestOpeningValue(0);
+                pairsReady = Solver.pairCount(g.players[0].hand(), g.jokers) >= Game.OPEN_PAIRS;
+            }
+        } else if (!g.classic() && g.turn == 0 && !g.players[0].opened && g.phase == Game.Phase.DRAW) {
+            openValue = g.bestOpeningValue(0);
+        }
+        selected.removeIf(t -> !g.players[0].has(t));
+        pump();
+        invalidate();
+    }
+
+    private final Runnable botStep = new Runnable() {
+        @Override public void run() {
+            if (g.phase != Game.Phase.DRAW && g.phase != Game.Phase.PLAY) return;
+            int p = g.turn;
+            if (p == 0 && !autoplay) return;
+            if (g.phase == Game.Phase.DRAW) bots[p].draw(g, p);
+            else bots[p].play(g, p);
+            refresh();
+        }
+    };
+
+    private void pump() {
+        handler.removeCallbacks(botStep);
+        if ((g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY) && (g.turn != 0 || autoplay))
+            handler.postDelayed(botStep, autoplay ? 120 : g.phase == Game.Phase.DRAW ? 600 : 750);
+    }
+
+    /** Test mode (adb: am start ... --es demo classic|101): a bot plays seat 0 too, quickly. */
+    void setAutoplay(boolean on) {
+        autoplay = on;
+        if (on) bots[0] = new Bot(2, 99);
+    }
+
+    private boolean autoplay;
+
+    // ------------------------------------------------------------------ game events → animation
+
+    @Override public void onEvent(Game.Event e) {
+        switch (e.type) {
+            case DEAL: {
+                selected.clear();
+                flies.clear();
+                hidden.clear();
+                long t0 = SystemClock.uptimeMillis();
+                int k = 0;
+                for (int i = 0; i < Player.SLOTS; i++) {
+                    Tile t = g.players[0].rack[i];
+                    if (t == null) continue;
+                    fly(t, true, stockRect.centerX(), stockRect.centerY(), ptw, slots[i].centerX(), slots[i].centerY(), tw, t0 + k * 28L, 320);
+                    k++;
+                }
+                break;
+            }
+            case DRAW_STOCK:
+            case TAKE_DISCARD: {
+                boolean stock = e.type == Game.EvType.DRAW_STOCK;
+                RectF from = stock ? stockRect : piles[Game.prev(e.player)];
+                if (e.player == 0) {
+                    if (!suppressFly) {
+                        int s = g.players[0].slotOf(e.tile);
+                        if (s >= 0) fly(e.tile, true, from.centerX(), from.centerY(), ptw, slots[s].centerX(), slots[s].centerY(), tw, 0, 300);
+                    }
+                } else fly(e.tile, !stock, from.centerX(), from.centerY(), ptw, seatX[e.player], seatY[e.player], ptw * 0.6f, 0, 380);
+                sounds.clack();
+                break;
+            }
+            case DISCARD: {
+                RectF to = piles[e.player];
+                if (e.player != 0) fly(e.tile, true, seatX[e.player], seatY[e.player], ptw * 0.6f, to.centerX(), to.centerY(), ptw, 0, 380);
+                else if (!suppressFly) fly(e.tile, true, rack.centerX(), rack.top, tw, to.centerX(), to.centerY(), ptw, 0, 260);
+                sounds.clack();
+                break;
+            }
+            case SHOW:
+                showBanner(e.text, 0xFF2E7D6A);
+                sounds.clack();
+                break;
+            case OPEN:
+                showBanner(e.text, TileArt.seatColor(e.player) == TileArt.GOLD ? 0xFFB07F22 : 0xFF2E5F7D);
+                sounds.clack();
+                break;
+            case MELD:
+            case ADD:
+                sounds.clack();
+                break;
+            default:
+                break;
+        }
+        if (e.type == Game.EvType.OPEN || e.type == Game.EvType.MELD || e.type == Game.EvType.ADD) {
+            // a tile still flying to a seat may already be on the table: show it there at once
+            Set<Integer> onTable = new HashSet<>();
+            for (Meld m : g.table) for (Tile t : m.tiles) onTable.add(t.id);
+            for (int i = flies.size() - 1; i >= 0; i--)
+                if (onTable.contains(flies.get(i).t.id)) { hidden.remove(flies.get(i).t.id); flies.remove(i); }
+        }
+        switch (e.type) {
+            case PENALTY:
+                showBanner(e.text, 0xFFB23A3A);
+                break;
+            case HAND_END: {
+                if (e.player == 0) sounds.chime();
+                final Game.HandResult r = g.last;
+                handler.postDelayed(() -> host.onHandEnd(r), 1100);
+                break;
+            }
+            default:
+                break;
+        }
+        invalidate();
+    }
+
+    private void fly(Tile t, boolean face, float x0, float y0, float w0, float x1, float y1, float w1, long start, long dur) {
+        Fly f = new Fly();
+        f.t = t; f.face = face;
+        f.x0 = x0; f.y0 = y0; f.w0 = w0; f.x1 = x1; f.y1 = y1; f.w1 = w1;
+        f.start = start > 0 ? start : SystemClock.uptimeMillis();
+        f.dur = dur;
+        flies.add(f);
+        hidden.add(t.id);
+    }
+
+    // ------------------------------------------------------------------ touch
+
+    private int slotAt(float x, float y) {
+        if (!tmp2Contains(rack, x, y, th * 0.4f)) return -1;
+        int col = (int) Math.floor((x - slots[0].left) / tw);
+        col = Math.max(0, Math.min(Player.COLS - 1, col));
+        int row = y < (slots[0].bottom + slots[Player.COLS].top) / 2 ? 0 : 1;
+        return row * Player.COLS + col;
+    }
+
+    private static boolean tmp2Contains(RectF r, float x, float y, float pad) {
+        return x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
+    }
+
+    private void haptic() {
+        if (prefs.haptics()) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    @Override public boolean onTouchEvent(MotionEvent ev) {
+        float x = ev.getX(), y = ev.getY();
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: {
+                downX = curX = x; downY = curY = y;
+                dragging = false;
+                src = Src.NONE;
+                pressed = null;
+                for (Btn b : buttons) if (b.r.contains(x, y)) { pressed = b; invalidate(); return true; }
+                if (menuBtn.contains(x, y) || scoreBtn.contains(x, y)) return true;
+                if (g.phase != Game.Phase.DRAW && g.phase != Game.Phase.PLAY) return true;
+                Player me = g.players[0];
+                for (int i = Player.SLOTS - 1; i >= 0; i--) {
+                    Tile t = me.rack[i];
+                    if (t == null) continue;
+                    tmp.set(slots[i]);
+                    if (selected.contains(t)) tmp.offset(0, -th * 0.12f);
+                    if (tmp.contains(x, y)) {
+                        src = Src.RACK; dragSlot = i; dragTile = t;
+                        grabDX = x - tmp.left; grabDY = y - tmp.top;
+                        return true;
+                    }
+                }
+                if (myDraw()) {
+                    if (padded(stockRect, x, y) && !g.stock.isEmpty()) { src = Src.STOCK; dragTile = g.stock.get(g.stock.size() - 1); }
+                    else if (padded(piles[3], x, y) && g.takeable(0) != null) { src = Src.DISCARD; dragTile = g.takeable(0); }
+                    grabDX = tw / 2; grabDY = th / 2;
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                curX = x; curY = y;
+                if (src != Src.NONE && !dragging && Math.hypot(x - downX, y - downY) > dp * 8) {
+                    dragging = true;
+                    haptic();
+                }
+                if (dragging) invalidate();
+                return true;
+            }
+            case MotionEvent.ACTION_UP: {
+                curX = x; curY = y;
+                if (pressed != null) {
+                    Btn b = pressed;
+                    pressed = null;
+                    if (b.r.contains(x, y)) { haptic(); b.act.run(); }
+                    invalidate();
+                    return true;
+                }
+                if (menuBtn.contains(x, y) && menuBtn.contains(downX, downY)) { host.onMenu(); return true; }
+                if (scoreBtn.contains(x, y) && scoreBtn.contains(downX, downY)) { host.onHandEnd(null); return true; }
+                if (dragging) drop(x, y);
+                else tap();
+                dragging = false;
+                src = Src.NONE;
+                dragTile = null;
+                invalidate();
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL:
+                dragging = false; src = Src.NONE; dragTile = null; pressed = null;
+                invalidate();
+                return true;
+        }
+        return super.onTouchEvent(ev);
+    }
+
+    private boolean padded(RectF r, float x, float y) { return tmp2Contains(r, x, y, dp * 10); }
+
+    private void tap() {
+        Player me = g.players[0];
+        switch (src) {
+            case STOCK: act(g.drawStock(0, -1)); return;
+            case DISCARD: act(g.takeDiscard(0, -1)); return;
+            case RACK: {
+                Tile t = dragTile;
+                long now = SystemClock.uptimeMillis();
+                if (t == lastTapTile && now - lastTapTime < 320 && myPlay()) {
+                    lastTapTile = null;
+                    selected.remove(t);
+                    tryDiscard(t);
+                    return;
+                }
+                lastTapTile = t;
+                lastTapTime = now;
+                if (!selected.remove(t)) selected.add(t);
+                sounds.clack();
+                invalidate();
+                return;
+            }
+            default:
+                // a tap on a meld with one tile selected adds it there
+                if (!g.classic() && myPlay() && selected.size() == 1 && me.opened) {
+                    int m = meldAt(downX, downY);
+                    if (m >= 0) act(g.addToMeld(0, selected.iterator().next(), m));
+                }
+        }
+    }
+
+    private void drop(float x, float y) {
+        Player me = g.players[0];
+        int slot = slotAt(x, y);
+        switch (src) {
+            case STOCK:
+            case DISCARD: {
+                suppressFly = true;
+                String e = src == Src.STOCK ? g.drawStock(0, slot) : g.takeDiscard(0, slot);
+                suppressFly = false;
+                haptic();
+                act(e);
+                return;
+            }
+            case RACK: {
+                Tile t = dragTile;
+                if (myPlay() && padded(piles[0], x, y)) {
+                    selected.remove(t);
+                    String pen = g.discardPenalty(0, t);
+                    if (pen != null) { host.confirm(pen + " Yine de atılsın mı?", "At", () -> doDiscard(t)); return; }
+                    suppressFly = true;
+                    doDiscard(t);
+                    suppressFly = false;
+                    haptic();
+                    return;
+                }
+                if (g.classic() && myPlay() && finishZone.contains(x, y)) {
+                    suppressFly = true;
+                    act(g.finishClassic(0, t));
+                    suppressFly = false;
+                    return;
+                }
+                if (!g.classic() && myPlay()) {
+                    int m = meldAt(x, y);
+                    if (m >= 0) { haptic(); act(g.addToMeld(0, t, m)); return; }
+                }
+                if (slot >= 0) {
+                    me.move(dragSlot, slot);
+                    haptic();
+                    sounds.clack();
+                }
+                return;
+            }
+            default:
+        }
+    }
+}

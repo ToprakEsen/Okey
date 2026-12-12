@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Version: appVersion in gradle.properties, or -PappVersion=1.2.0
+def appVersion = (project.findProperty('appVersion') ?: '1.0.0').toString()
+def (vMajor, vMinor, vPatch) = appVersion.tokenize('.').collect { it as int }
+
+// Signing key outside the repo: ~/.okey/keystore.properties (storeFile, storePassword, keyAlias,
+// keyPassword). An update installs only over an APK signed with the same key.
+def ksPropsFile = new File(System.getProperty('user.home'), '.okey/keystore.properties')
+def ksProps = new Properties()
+if (ksPropsFile.exists()) ksPropsFile.withInputStream { ksProps.load(it) }
+
+android {
+    namespace 'io.github.toprakesen.okey'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.toprakesen.okey'
+        minSdk 26
+        targetSdk 36
+        versionCode vMajor * 10000 + vMinor * 100 + vPatch
+        versionName appVersion
+    }
+
+    signingConfigs {
+        if (ksProps['storeFile']) {
+            release {
+                storeFile file(ksProps['storeFile'])
+                storePassword ksProps['storePassword']
+                keyAlias ksProps['keyAlias']
+                keyPassword ksProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // without the key (someone else's PC) the machine's debug key signs it
+            signingConfig ksProps['storeFile'] ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

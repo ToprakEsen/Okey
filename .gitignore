@@ -1,0 +1,17 @@
+# Build output
+app/build/
+build/
+.gradle/
+dist/
+dist-release/
+local.properties
+
+# Signing key lives outside the repo (~/.okey/keystore.properties)
+*.jks
+*.keystore
+keystore.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/

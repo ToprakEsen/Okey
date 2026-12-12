@@ -1,0 +1,39 @@
+package io.github.toprakesen.okey;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/** Settings and statistics. */
+final class Prefs {
+    private final SharedPreferences sp;
+
+    Prefs(Context c) { sp = c.getSharedPreferences("okey", Context.MODE_PRIVATE); }
+
+    String name() { return sp.getString("name", "Sen"); }
+    void name(String v) { sp.edit().putString("name", v == null || v.trim().isEmpty() ? "Sen" : v.trim()).apply(); }
+
+    /** 0 kolay, 1 orta, 2 zor */
+    int level() { return sp.getInt("level", 1); }
+    void level(int v) { sp.edit().putInt("level", v).apply(); }
+
+    int hands101() { return sp.getInt("hands101", 3); }
+    void hands101(int v) { sp.edit().putInt("hands101", v).apply(); }
+
+    int startPoints() { return sp.getInt("startPoints", 20); }
+    void startPoints(int v) { sp.edit().putInt("startPoints", v).apply(); }
+
+    boolean sound() { return sp.getBoolean("sound", true); }
+    void sound(boolean v) { sp.edit().putBoolean("sound", v).apply(); }
+
+    boolean haptics() { return sp.getBoolean("haptics", true); }
+    void haptics(boolean v) { sp.edit().putBoolean("haptics", v).apply(); }
+
+    boolean autoUpdate() { return sp.getBoolean("autoUpdate", true); }
+    void autoUpdate(boolean v) { sp.edit().putBoolean("autoUpdate", v).apply(); }
+
+    long lastUpdateCheck() { return sp.getLong("lastUpdateCheck", 0); }
+    void lastUpdateCheck(long v) { sp.edit().putLong("lastUpdateCheck", v).apply(); }
+
+    int stat(String key) { return sp.getInt("stat_" + key, 0); }
+    void bump(String key) { sp.edit().putInt("stat_" + key, stat(key) + 1).apply(); }
+}
