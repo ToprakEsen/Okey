@@ -5,7 +5,7 @@
 **Klasik okey ve 101 okey, Android için.**
 Üç bilgisayar rakibe karşı oyna; internet gerekmez, reklam yok, hesap yok.
 
-[![İndir](https://img.shields.io/badge/İndir-Okey.apk-E8B04B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ToprakEsen/Okey/raw/main/apk/Okey.apk)
+[![İndir](https://img.shields.io/badge/İndir-Okey.apk-E8B04B?style=for-the-badge&logo=android&logoColor=white)](https://raw.githubusercontent.com/ToprakEsen/Okey/main/apk/Okey.apk)
 [![Son sürüm](https://img.shields.io/github/v/release/ToprakEsen/Okey-releases?style=for-the-badge&label=s%C3%BCr%C3%BCm&color=11463F)](https://github.com/ToprakEsen/Okey-releases/releases/latest)
 ![Android 8+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![Boyut](https://img.shields.io/badge/boyut-70%20KB-555?style=for-the-badge)
@@ -18,7 +18,7 @@
 
 ## Kurulum
 
-1. **[Okey.apk](https://github.com/ToprakEsen/Okey/raw/main/apk/Okey.apk)** dosyasını telefona indir
+1. **[Okey.apk](https://raw.githubusercontent.com/ToprakEsen/Okey/main/apk/Okey.apk)** dosyasını telefona indir
    (ya da [Releases](https://github.com/ToprakEsen/Okey-releases/releases/latest) sayfasından).
 2. Dosyayı aç. Android "bilinmeyen kaynaktan yükleme" izni isterse ver.
 3. Hepsi bu. Yeni sürümler bundan sonra **kendiliğinden** gelir (aşağıya bak).
