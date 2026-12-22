@@ -407,6 +407,40 @@ public final class Game {
         return null;
     }
 
+    /** 101: tiles in this player's hand that could be added to a meld on the table (okeys left out). */
+    public List<Tile> fittingTiles(int p) {
+        List<Tile> out = new ArrayList<>();
+        if (classic() || table.isEmpty()) return out;
+        for (Tile t : players[p].hand()) if (!jokers.isWild(t) && fitsTable(t)) out.add(t);
+        return out;
+    }
+
+    /**
+     * 101 "hızlı işle": adds every tile that fits a meld on the table, again and again (an added tile
+     * can make room for the next: 6 then 5), keeping one tile to discard. Okeys stay in hand.
+     * Returns how many tiles were added, or -1 with nothing done when it is not allowed now.
+     */
+    public int quickAdd(int p) {
+        if (classic() || checkTurn(p, Phase.PLAY) != null || !players[p].opened) return -1;
+        int added = 0;
+        boolean progress = true;
+        while (progress && players[p].count() > 1) {
+            progress = false;
+            for (Tile t : players[p].hand()) {
+                if (players[p].count() <= 1) break;
+                if (jokers.isWild(t)) continue;
+                for (int i = 0; i < table.size(); i++) {
+                    if (table.get(i).canAdd(t, jokers) != 0 && addToMeld(p, t, i) == null) {
+                        added++;
+                        progress = true;
+                        break;
+                    }
+                }
+            }
+        }
+        return added;
+    }
+
     private String layCheck(int p, List<List<Tile>> groups) {
         String e = checkTurn(p, Phase.PLAY);
         if (e != null) return e;

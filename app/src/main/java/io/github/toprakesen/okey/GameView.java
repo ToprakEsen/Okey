@@ -456,7 +456,8 @@ final class GameView extends View implements Game.Listener {
         Player me = g.players[0];
         if (g.mustUse != null) return "Aldığın taşı bu el yere koymalısın (Aç / Per Aç / perlere sürükle)";
         if (!me.opened) return openValue >= Game.OPEN_MIN ? "Açabilirsin: " + openValue + " puan hazır" : "Elindeki perler: " + Math.max(openValue, 0) + " / 101 · bir taş at";
-        return "İşlemek için taşı yerdeki pere sürükle · sonra bir taş at";
+        return g.fittingTiles(0).isEmpty() ? "Per açabilir ya da bir taş atabilirsin"
+                : "+ işaretli taşlar işlenebilir: Hızlı İşle ya da pere sürükle · sonra bir taş at";
     }
 
     private void drawStatus(Canvas c) {
@@ -492,6 +493,8 @@ final class GameView extends View implements Game.Listener {
             fill.setColor(0x33FFFFFF);
             c.drawRoundRect(slots[hoverSlot], tw * 0.12f, tw * 0.12f, fill);
         }
+        // 101: tiles that fit a meld on the table get a "+" badge (also a warning: discarding one costs 101)
+        Set<Tile> islek = new HashSet<>(g.fittingTiles(0));
         for (int i = 0; i < Player.SLOTS; i++) {
             Tile t = me.rack[i];
             if (t == null || hidden.contains(t.id)) continue;
@@ -501,6 +504,7 @@ final class GameView extends View implements Game.Listener {
             if (sel) tmp.offset(0, -th * 0.12f);
             boolean must = t == g.mustUse;
             art.face(c, tmp, t, g.jokers, g.jokers.isWild(t) || must, sel, 1f);
+            if (islek.contains(t)) art.islekBadge(c, tmp);
         }
     }
 
@@ -559,6 +563,8 @@ final class GameView extends View implements Game.Listener {
                     buttons.add(new Btn(openValue >= 0 ? "Aç (" + openValue + ")" : "Aç", openValue >= Game.OPEN_MIN, this::openRuns));
                     buttons.add(new Btn("Çift Aç", pairsReady, this::openPairs));
                 } else {
+                    int fit = me.count() > 1 ? g.fittingTiles(0).size() : 0;
+                    if (fit > 0) buttons.add(new Btn("Hızlı İşle (" + fit + ")", true, this::quickAdd));
                     buttons.add(new Btn(selected.size() >= 2 ? "Seçileni Aç" : "Per Aç", false, this::layMelds));
                 }
             }
@@ -663,6 +669,14 @@ final class GameView extends View implements Game.Listener {
                 "Çift Aç", () -> act(g.openPairs(0, fo)));
     }
 
+    private void quickAdd() {
+        int n = g.quickAdd(0);
+        if (n < 0) { host.toast("Şu an işleyemezsin."); return; }
+        if (n == 0) { host.toast("İşlenecek taş yok."); return; }
+        showBanner(n + " taş işlendi", 0xFF2E7D6A);
+        act(null);
+    }
+
     private void layMelds() {
         if (selected.size() >= 2) { act(g.layMeld(0, new ArrayList<>(selected))); return; }
         List<List<Tile>> more = g.moreMelds(0);
@@ -708,6 +722,12 @@ final class GameView extends View implements Game.Listener {
         @Override public void run() {
             if (g.phase != Game.Phase.DRAW && g.phase != Game.Phase.PLAY) return;
             int p = g.turn;
+            // demo "101el": hand over to the human as soon as seat 0 has opened
+            if (p == 0 && autoplay && handOverWhenOpened && g.players[0].opened && g.phase == Game.Phase.PLAY) {
+                autoplay = false;
+                refresh();
+                return;
+            }
             if (p == 0 && !autoplay) return;
             if (g.phase == Game.Phase.DRAW) bots[p].draw(g, p);
             else bots[p].play(g, p);
@@ -722,12 +742,14 @@ final class GameView extends View implements Game.Listener {
     }
 
     /** Test mode (adb: am start ... --es demo classic|101): a bot plays seat 0 too, quickly. */
-    void setAutoplay(boolean on) {
+    void setAutoplay(boolean on, boolean untilOpened) {
         autoplay = on;
+        handOverWhenOpened = untilOpened;
         if (on) bots[0] = new Bot(2, 99);
+        pump();
     }
 
-    private boolean autoplay;
+    private boolean autoplay, handOverWhenOpened;
 
     // ------------------------------------------------------------------ game events → animation
 

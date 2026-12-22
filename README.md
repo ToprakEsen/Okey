@@ -65,6 +65,8 @@
 | 🎯 **İki sıralı ıstaka** | Taşları sürükle-bırakla diz; bir taşa iki kez dokunmak onu atar |
 | 🧩 **Seri Diz / Çift Diz** | Perleri ya da çiftleri tek dokunuşla yan yana dizer (101'de açılışta en çok puanı getirecek perleri öne alır) |
 | 💡 **İpuçları** | "Aç (133)" düğmesi açılış puanını, "Bitir" elin bittiğini gösterir |
+| ➕ **İşlek taş işareti** | 101'de yerdeki bir pere eklenebilen taşların köşesinde yeşil **+** çıkar (atarsan 101 ceza, bilmen iyi olur) |
+| ⚡ **Hızlı İşle** | Açtıktan sonra tek dokunuşla işlenebilen bütün taşları perlere ekler (okeyler elde kalır) |
 | 🤖 **Üç seviye rakip** | Kolay, Orta, Zor: botlar elini her hamlede baştan değerlendirir |
 | 📊 **Puan tablosu ve istatistik** | Her elin sonucu, kazanan el, oynanan ve kazanılan oyunlar |
 | 🔔 **Ses ve titreşim** | Taş sesi uygulamanın içinde üretilir; ikisi de kapatılabilir |
@@ -134,7 +136,7 @@ tek bir yerde durduğunu, botların takılmadığını ve yerdeki her perin geç
 Emülatörde hızlı deneme (botlar senin yerine de oynar):
 
 ```powershell
-adb shell am start -n io.github.toprakesen.okey/.MainActivity --es demo 101   # ya da classic
+adb shell am start -n io.github.toprakesen.okey/.MainActivity --es demo 101   # ya da classic; 101el: sen açınca kontrol sana geçer
 ```
 
 ## Kurallar hakkında

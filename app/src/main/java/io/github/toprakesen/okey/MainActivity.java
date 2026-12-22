@@ -78,8 +78,8 @@ public final class MainActivity extends Activity implements GameView.Host {
         immersive(); // needs the decor view, which setContentView creates
         String demo = getIntent().getStringExtra("demo");
         if (demo != null) {
-            startGame("101".equals(demo) ? Game.Mode.YUZBIR : Game.Mode.CLASSIC);
-            gameView.setAutoplay(true);
+            startGame(demo.startsWith("101") ? Game.Mode.YUZBIR : Game.Mode.CLASSIC);
+            gameView.setAutoplay(true, demo.equals("101el"));
         }
     }
 

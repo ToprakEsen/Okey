@@ -85,7 +85,7 @@ public class EngineTest {
 
     private void simulate(Game.Mode mode, int games) {
         long maxStep = 0, t0 = System.nanoTime();
-        int wins = 0, draws = 0, hands = 0, openedSum = 0;
+        int wins = 0, draws = 0, hands = 0, openedSum = 0, quickAdded = 0;
         for (int s = 0; s < games; s++) {
             Game g = new Game(mode, new String[]{"A", "B", "C", "D"}, 3, 20, s);
             Bot[] bots = {new Bot(2, s), new Bot(1, s + 1), new Bot(0, s + 2), new Bot(2, s + 3)};
@@ -105,7 +105,19 @@ public class EngineTest {
                 int tc = g.turnCount;
                 long a = System.nanoTime();
                 if (g.phase == Game.Phase.DRAW) bots[p].draw(g, p);
-                else bots[p].play(g, p);
+                else {
+                    // seat 0 uses the human's "Hızlı İşle" first: afterwards nothing may still fit
+                    if (p == 0 && !g.classic() && g.players[0].opened && g.mustUse == null) {
+                        int n = g.quickAdd(0);
+                        assertTrue(n >= 0);
+                        quickAdded += n;
+                        assertTrue("tile still fits after quickAdd",
+                                g.fittingTiles(0).isEmpty() || g.players[0].count() == 1);
+                        assertTrue(g.players[0].count() >= 1);
+                        checkTiles(g);
+                    }
+                    bots[p].play(g, p);
+                }
                 maxStep = Math.max(maxStep, System.nanoTime() - a);
                 assertTrue("bot stuck: " + mode + " seed " + s + " phase " + before,
                         g.phase != before || g.turnCount != tc || g.turn != p);
@@ -115,8 +127,9 @@ public class EngineTest {
             if (g.last.winner >= 0) wins++; else draws++;
             assertEquals(Game.Phase.GAME_OVER, g.phase);
         }
-        System.out.printf("%s: %d games, %d hands (%d won, %d stock out), opened/hand %.2f, max bot step %.1f ms, total %.1f s%n",
-                mode, games, hands, wins, draws, openedSum / (double) hands, maxStep / 1e6, (System.nanoTime() - t0) / 1e9);
+        System.out.printf("%s: %d games, %d hands (%d won, %d stock out), opened/hand %.2f, quick-added %d, max bot step %.1f ms, total %.1f s%n",
+                mode, games, hands, wins, draws, openedSum / (double) hands, quickAdded, maxStep / 1e6, (System.nanoTime() - t0) / 1e9);
+        if (mode == Game.Mode.YUZBIR) assertTrue("quickAdd never used", quickAdded > 0);
         // 101 leaves only 20 tiles in the pile: many hands end with it empty
         assertTrue("too many draws", mode == Game.Mode.CLASSIC ? wins > draws * 5 : wins * 3 > hands);
     }

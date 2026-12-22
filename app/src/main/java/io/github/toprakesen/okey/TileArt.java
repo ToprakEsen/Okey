@@ -93,6 +93,21 @@ final class TileArt {
         }
     }
 
+    /** Green "+" badge on the top-right corner: this tile can be added to a meld on the table (işlek). */
+    void islekBadge(Canvas c, RectF r) {
+        float rad = r.width() * 0.2f;
+        float cx = r.right - rad * 0.55f, cy = r.top + rad * 0.55f;
+        dot.setColor(0xFF0B2E2A);
+        dot.setAlpha(255);
+        c.drawCircle(cx, cy, rad * 1.16f, dot);
+        dot.setColor(0xFF3FB27F);
+        c.drawCircle(cx, cy, rad, dot);
+        float arm = rad * 0.55f, th = rad * 0.24f;
+        dot.setColor(0xFFFFFFFF);
+        c.drawRect(cx - arm, cy - th / 2, cx + arm, cy + th / 2, dot);
+        c.drawRect(cx - th / 2, cy - arm, cx + th / 2, cy + arm, dot);
+    }
+
     /** A tile with any short text instead of a number (menu logo). */
     void faceText(Canvas c, RectF r, int color, String s) {
         body(c, r, 1f);
