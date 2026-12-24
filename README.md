@@ -87,7 +87,11 @@
 | ➕ **İşlek taş işareti** | 101'de yerdeki bir pere eklenebilen taşların köşesinde yeşil **+** çıkar (atarsan 101 ceza, bilmen iyi olur) |
 | ⚡ **Hızlı İşle** | Açtıktan sonra tek dokunuşla işlenebilen bütün taşları perlere ekler (okeyler elde kalır) |
 | 🤖 **Üç seviye rakip** | Kolay, Orta, Zor: botlar elini her hamlede baştan değerlendirir |
-| 📊 **Puan tablosu ve istatistik** | Her elin sonucu, kazanan el, oynanan ve kazanılan oyunlar |
+| 💬 **Avatarlar ve tepkiler** | Her rakibin çizilmiş bir yüzü var; açınca, ceza yiyince, bitirince konuşur (kapatılabilir) |
+| 🎨 **Masa rengi ve büyük rakamlar** | Yeşil, lacivert, bordo, ahşap; istersen rakamları büyük taşlar |
+| ⏱️ **Hamle süresi** | İsteğe bağlı 15 / 30 / 60 sn; süre dolunca taş senin yerine çekilip atılır |
+| 📊 **Puan tablosu ve istatistik** | Her elin sonucu, kazanan el, bitiş türleri, en yüksek açılış, galibiyet serisi |
+| 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 12 başarım |
 | 🔔 **Ses ve titreşim** | Taş sesi uygulamanın içinde üretilir; ikisi de kapatılabilir |
 | 🔄 **Otomatik güncelleme** | Yeni sürümü kendisi indirir, doğrular ve kurar |
 
@@ -135,9 +139,12 @@ app/src/main/java/io/github/toprakesen/okey/
 │   ├── Solver.java    Per çözücü: okeyli set/seri araması, 101 açılış puanı
 │   ├── Bot.java       Bilgisayar rakipler
 │   ├── Meld.java      Yerdeki perler ve işleme
+│   ├── Records.java   İstatistik ve başarımlar
 │   └── Player.java    Oyuncu ve 2×15 ıstaka
 ├── GameView.java    Masa: çizim, animasyon, sürükle-bırak
 ├── TileArt.java     Taş çizimi
+├── AvatarArt.java   Rakiplerin yüzleri
+├── Themes.java      Masa renkleri
 ├── MainActivity.java  Menü, ayarlar, kurallar, el sonu ekranları
 ├── Updater.java     GitHub Releases'ten güncelleme
 └── Sounds.java      Sentezlenen taş sesi

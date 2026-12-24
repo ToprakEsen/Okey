@@ -44,6 +44,7 @@ import java.util.List;
 
 import io.github.toprakesen.okey.game.Game;
 import io.github.toprakesen.okey.game.Jokers;
+import io.github.toprakesen.okey.game.Records;
 import io.github.toprakesen.okey.game.Solver;
 import io.github.toprakesen.okey.game.Tile;
 
@@ -59,7 +60,8 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private Game game;
     private GameView gameView;
-    private boolean statsRecorded, demo;
+    private boolean demo;
+    private Records records;
     private AlertDialog handDialog;
 
     private TextView footer;
@@ -72,6 +74,10 @@ public final class MainActivity extends Activity implements GameView.Host {
         super.onCreate(b);
         dp = getResources().getDisplayMetrics().density;
         prefs = new Prefs(this);
+        records = new Records(new Records.Store() {
+            @Override public int get(String key) { return prefs.stat(key); }
+            @Override public void set(String key, int value) { prefs.stat(key, value); }
+        });
         sounds = new Sounds(this);
         sounds.enabled = prefs.sound();
         showMenu();
@@ -146,7 +152,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         FrameLayout root = new FrameLayout(this);
         GradientDrawable felt = new GradientDrawable();
         felt.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        felt.setColors(new int[]{0xFF17594F, 0xFF0F3F38, 0xFF082621});
+        felt.setColors(Themes.felt(prefs.theme()));
         felt.setGradientRadius(Math.max(getResources().getDisplayMetrics().widthPixels, getResources().getDisplayMetrics().heightPixels) * 0.7f);
         root.setBackground(felt);
 
@@ -309,7 +315,6 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private void play(Game g) {
         game = g;
-        statsRecorded = false;
         sounds.enabled = prefs.sound();
         gameView = new GameView(this, game, prefs.level(), this, prefs, sounds);
         setContentView(gameView);
@@ -420,7 +425,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         foot.setTextSize(12);
         foot.setPadding(0, px(10), 0, 0);
         foot.setText(classic ? "Herkes " + game.startPoints + " puanla başlar; puanı 0'a inen olunca oyun biter. En çok puan kalan kazanır."
-                : game.handsTotal + " elin toplamında en az cezası olan " + (game.partners ? "takım" : "") + " kazanır. El " + game.handNo + "/" + game.handsTotal + "."
+                : game.handsTotal + " elin toplamında en az cezası olan " + (game.partners ? "takım " : "") + "kazanır. El " + game.handNo + "/" + game.handsTotal + "."
                 + (game.doubling ? " Katlamalı: her açış öncekini geçmeli." : ""));
         box.addView(foot);
 
@@ -430,7 +435,6 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (r == null) {
             b.setTitle("Puan tablosu").setPositiveButton("Kapat", null);
         } else if (r.gameOver) {
-            recordStats(r);
             String winner = game.players[r.ranking[0]].name;
             if (game.partners) winner += " ve " + game.players[Game.partner(r.ranking[0])].name;
             String title = game.humanWon() ? (game.partners ? "Tebrikler, kazandınız!" : "Tebrikler, kazandın!")
@@ -447,13 +451,11 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (r != null && r.gameOver && game.humanWon()) sounds.chime();
     }
 
-    private void recordStats(Game.HandResult r) {
-        if (statsRecorded || demo) return;
-        statsRecorded = true;
-        prefs.clearSave();
-        String m = game.classic() ? "classic" : game.partners ? "esli" : "yuzbir";
-        prefs.bump(m + "_played");
-        if (game.humanWon()) prefs.bump(m + "_won");
+    @Override public void onHandOver(Game.HandResult r) {
+        if (demo || game == null) return;
+        if (r.gameOver) prefs.clearSave();
+        for (Records.Achievement a : records.record(game, r, prefs.level()))
+            Toast.makeText(this, "🏆 Başarım: " + a.title + " · " + a.detail, Toast.LENGTH_LONG).show();
     }
 
     private TableRow row(String[] cells, boolean header, boolean me) {
@@ -542,6 +544,19 @@ public final class MainActivity extends Activity implements GameView.Host {
         Switch doubling = toggle("101: katlamalı (her açış öncekini geçmeli)", prefs.doubling());
         box.addView(doubling);
 
+        box.addView(caption("Hamle süresi"));
+        int[] secOpts = {0, 15, 30, 60};
+        RadioGroup secs = radios(new String[]{"Sınırsız", "15 sn", "30 sn", "60 sn"}, indexOf(secOpts, prefs.turnSeconds()));
+        box.addView(secs);
+
+        box.addView(caption("Masa rengi"));
+        RadioGroup theme = radios(Themes.NAMES, prefs.theme());
+        box.addView(theme);
+        Switch big = toggle("Büyük rakamlı taşlar", prefs.bigTiles());
+        box.addView(big);
+        Switch chatter = toggle("Rakipler konuşsun", prefs.chatter());
+        box.addView(chatter);
+
         Switch sound = toggle("Ses", prefs.sound());
         Switch vib = toggle("Titreşim", prefs.haptics());
         Switch upd = toggle("Güncellemeleri otomatik indir ve kur", prefs.autoUpdate());
@@ -558,10 +573,15 @@ public final class MainActivity extends Activity implements GameView.Host {
                     prefs.hands101(handsOpts[Math.max(0, checked(hands))]);
                     prefs.startPoints(ptsOpts[Math.max(0, checked(pts))]);
                     prefs.doubling(doubling.isChecked());
+                    prefs.turnSeconds(secOpts[Math.max(0, checked(secs))]);
+                    prefs.theme(checked(theme));
+                    prefs.bigTiles(big.isChecked());
+                    prefs.chatter(chatter.isChecked());
                     prefs.sound(sound.isChecked());
                     prefs.haptics(vib.isChecked());
                     prefs.autoUpdate(upd.isChecked());
                     sounds.enabled = sound.isChecked();
+                    if (game == null) showMenu(); // the new table colour
                 }));
     }
 
@@ -657,6 +677,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             + "KISAYOLLAR\n"
             + "• Seri Diz perleri, Çift Diz çiftleri yan yana dizer. Taşları ıstakada sürükleyerek de dizebilirsin.\n"
             + "• Bir taşa iki kez dokunmak onu atar. Desteye ya da soldaki taşa dokunmak çeker.\n"
+            + "• Ayarlardan hamle süresi seçersen, süre dolunca taş senin yerine çekilip atılır (yalnız masa ekrandayken sayar).\n"
             + "• İpucu ne yapman gerektiğini söyler; atılacak taşı da seçer.\n"
             + "• Oyundan çıkınca oyun kaydedilir; menüde Devam Et ile kaldığın yerden sürer.";
 
@@ -666,8 +687,35 @@ public final class MainActivity extends Activity implements GameView.Host {
         int ep = prefs.stat("esli_played"), ew = prefs.stat("esli_won");
         String s = "Klasik okey: " + cp + " oyun, " + cw + " birincilik" + pct(cw, cp) + "\n\n"
                 + "101 okey: " + yp + " oyun, " + yw + " birincilik" + pct(yw, yp) + "\n\n"
-                + "Eşli 101: " + ep + " oyun, " + ew + " galibiyet" + pct(ew, ep);
-        showDialog(dialog().setTitle("İstatistik").setMessage(s).setPositiveButton("Tamam", null));
+                + "Eşli 101: " + ep + " oyun, " + ew + " galibiyet" + pct(ew, ep) + "\n\n"
+                + "Oynanan el: " + prefs.stat("hands") + ", bitirdiğin: " + prefs.stat("hands_won") + "\n"
+                + "Okey atarak: " + prefs.stat("okey_finish") + " · çiftten: " + prefs.stat("pairs_finish") + " · elden: " + prefs.stat("in_one") + "\n"
+                + "En yüksek açılış: " + (prefs.stat("best_open") == 0 ? "-" : prefs.stat("best_open")) + "\n"
+                + "Galibiyet serisi: " + prefs.stat("streak") + " (en uzun " + prefs.stat("best_streak") + ")";
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(px(22), px(8), px(22), px(8));
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(0xE6FFFFFF);
+        t.setTextSize(15);
+        box.addView(t);
+        List<Records.Achievement> all = records.achievements();
+        int done = 0;
+        for (Records.Achievement a : all) if (a.done()) done++;
+        box.addView(caption("Başarımlar · " + done + "/" + all.size()));
+        for (Records.Achievement a : all) {
+            TextView v = new TextView(this);
+            v.setText((a.done() ? "🏆 " : "○ ") + a.title + " · " + a.detail
+                    + (a.done() || a.need == 1 ? "" : " (" + a.have + "/" + a.need + ")"));
+            v.setTextColor(a.done() ? 0xFFE8B04B : 0x99FFFFFF);
+            v.setTextSize(14);
+            v.setPadding(0, px(4), 0, px(4));
+            box.addView(v);
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        showDialog(dialog().setTitle("İstatistik ve başarımlar").setView(sv).setPositiveButton("Tamam", null));
     }
 
     private static String pct(int a, int b) { return b == 0 ? "" : " (%" + Math.round(100.0 * a / b) + ")"; }

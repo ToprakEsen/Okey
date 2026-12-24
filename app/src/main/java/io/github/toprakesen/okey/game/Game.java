@@ -38,6 +38,8 @@ public final class Game {
         public final int[] delta = new int[4];
         public final int[] totals = new int[4];
         public boolean gameOver;
+        /** How it was won: with the okey as last tile, with pairs, or opened and finished in one turn (elden). */
+        public boolean okey, pairs, inOne;
         public int[] ranking;
         public List<Tile> winningHand = new ArrayList<>();
     }
@@ -348,6 +350,8 @@ public final class Game {
         HandResult r = new HandResult();
         r.winner = p;
         r.winningHand = rest;
+        r.okey = okey;
+        r.pairs = pairs;
         r.title = pl.name + (okey && pairs ? " çiftten okey atarak bitti!" : okey ? " okey atarak bitti!" : pairs ? " çifte bitti!" : " eli bitirdi!");
         r.detail = "Diğer oyunculardan " + pts + " puan düştü.";
         for (int q = 0; q < 4; q++) if (q != p) r.delta[q] = -pts;
@@ -611,6 +615,9 @@ public final class Game {
             }
             r.delta[q] = d + pl.handPenalty;
         }
+        r.okey = okey;
+        r.pairs = w.pairsOpened;
+        r.inOne = inOne;
         String how = inOne ? " elden bitti" : w.pairsOpened ? " çiftten bitti" : " eli bitirdi";
         r.title = w.name + how + (okey ? ", okey atarak! (x2)" : "!");
         r.detail = (inOne ? "Elden bitti: diğerleri " + (okey ? 808 : 404) + " ceza yer."

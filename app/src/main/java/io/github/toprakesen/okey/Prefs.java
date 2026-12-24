@@ -26,6 +26,21 @@ final class Prefs {
     boolean doubling() { return sp.getBoolean("doubling", false); }
     void doubling(boolean v) { sp.edit().putBoolean("doubling", v).apply(); }
 
+    /** Index into Themes. */
+    int theme() { return sp.getInt("theme", 0); }
+    void theme(int v) { sp.edit().putInt("theme", v).apply(); }
+
+    boolean bigTiles() { return sp.getBoolean("bigTiles", false); }
+    void bigTiles(boolean v) { sp.edit().putBoolean("bigTiles", v).apply(); }
+
+    /** Seconds the human has for a turn; 0 = no limit. */
+    int turnSeconds() { return sp.getInt("turnSeconds", 0); }
+    void turnSeconds(int v) { sp.edit().putInt("turnSeconds", v).apply(); }
+
+    /** Speech bubbles of the computer players. */
+    boolean chatter() { return sp.getBoolean("chatter", true); }
+    void chatter(boolean v) { sp.edit().putBoolean("chatter", v).apply(); }
+
     /** The game left unfinished (Game.save text), or null. */
     String savedGame() { return sp.getString("save", null); }
     String savedSummary() { return sp.getString("saveSummary", ""); }
@@ -45,5 +60,5 @@ final class Prefs {
     void lastUpdateCheck(long v) { sp.edit().putLong("lastUpdateCheck", v).apply(); }
 
     int stat(String key) { return sp.getInt("stat_" + key, 0); }
-    void bump(String key) { sp.edit().putInt("stat_" + key, stat(key) + 1).apply(); }
+    void stat(String key, int v) { sp.edit().putInt("stat_" + key, v).apply(); }
 }

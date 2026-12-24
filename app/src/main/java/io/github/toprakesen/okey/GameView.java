@@ -43,6 +43,8 @@ final class GameView extends View implements Game.Listener {
     interface Host {
         void onMenu();
         void onHandEnd(Game.HandResult r);
+        /** Called at once when a hand ends, before the result is shown. */
+        void onHandOver(Game.HandResult r);
         void confirm(String message, String yes, Runnable onYes);
         void toast(String s);
     }
@@ -54,6 +56,7 @@ final class GameView extends View implements Game.Listener {
     private final Prefs prefs;
     private final Sounds sounds;
     private final TileArt art = new TileArt();
+    private final AvatarArt avatars = new AvatarArt();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final float dp;
 
@@ -111,6 +114,16 @@ final class GameView extends View implements Game.Listener {
     private int bannerColor;
     private long bannerUntil;
 
+    // speech bubbles of the computer players
+    private final String[] says = new String[4];
+    private final long[] saysUntil = new long[4];
+    private final java.util.Random rnd = new java.util.Random();
+
+    // turn limit: counts only while the table has the focus (not under a dialog or in the background)
+    private final long turnLimit;
+    private long turnLeft, lastTick;
+    private int timedTurn = -1;
+
     private final List<RectF> meldBoxes = new ArrayList<>();
     private final List<List<RectF>> meldTiles = new ArrayList<>();
 
@@ -121,6 +134,9 @@ final class GameView extends View implements Game.Listener {
         this.prefs = prefs;
         this.sounds = sounds;
         dp = c.getResources().getDisplayMetrics().density;
+        art.big = prefs.bigTiles();
+        turnLimit = prefs.turnSeconds() * 1000L;
+        turnLeft = turnLimit;
         long seed = System.nanoTime();
         for (int i = 1; i < 4; i++) bots[i] = new Bot(level, seed + i);
         for (int i = 0; i < Player.SLOTS; i++) slots[i] = new RectF();
@@ -137,6 +153,7 @@ final class GameView extends View implements Game.Listener {
         if (g.handNo == 0) g.startHand();
         else if (g.phase == Game.Phase.HAND_OVER) g.nextHand();
         refresh();
+        if (turnLimit > 0) { lastTick = SystemClock.uptimeMillis(); handler.post(clock); }
     }
 
     void stop() {
@@ -194,7 +211,7 @@ final class GameView extends View implements Game.Listener {
         finishZone.set(W / 2 - fw / 2, fcy - fh / 2, W / 2 + fw / 2, fcy + fh / 2);
 
         bg.setShader(new RadialGradient(W / 2, H * 0.42f, Math.max(W, H) * 0.75f,
-                new int[]{0xFF17594F, 0xFF0F3F38, 0xFF082621}, new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+                Themes.felt(prefs.theme()), new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
         wood.setShader(new LinearGradient(0, rack.top, 0, rack.bottom,
                 new int[]{0xFFA26B37, 0xFF7E4E26, 0xFF5D3819}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
         ledge.setColor(0xFF4A2C13);
@@ -221,16 +238,18 @@ final class GameView extends View implements Game.Listener {
         layoutButtons();
         for (Btn b : buttons) drawButton(c, b);
         drawRack(c, pulse);
-        drawFlies(c, now);
+        art.moving = true; drawFlies(c, now); art.moving = false;
         if (dragging && dragTile != null) {
             tmp.set(curX - grabDX, curY - grabDY, curX - grabDX + tw * 1.06f, curY - grabDY + th * 1.06f);
             if (src == Src.STOCK) art.back(c, tmp, 1f);
             else art.face(c, tmp, dragTile, g.jokers, g.jokers.isWild(dragTile), false, 1f);
         }
+        for (int s = 1; s < 4; s++) drawBubble(c, s, now);
         drawBanner(c, now);
         // keep the turn pulse and animations moving
         if (!flies.isEmpty()) postInvalidateOnAnimation();
-        else if (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY || now < bannerUntil) postInvalidateDelayed(40);
+        else if (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY || now < bannerUntil
+                || now < Math.max(saysUntil[1], Math.max(saysUntil[2], saysUntil[3]))) postInvalidateDelayed(40);
     }
 
     private void drawTopBar(Canvas c) {
@@ -274,12 +293,10 @@ final class GameView extends View implements Game.Listener {
         }
         fill.setColor(col);
         c.drawCircle(x, y, seatR, fill);
-        fill.setColor(0x33000000);
-        c.drawCircle(x, y, seatR * 0.82f, fill);
-        text.setColor(0xFFFFFFFF);
+        fill.setColor(0x59000000);
+        c.drawCircle(x, y, seatR * 0.88f, fill);
+        avatars.draw(c, x, y, seatR * 0.88f, p.name, col);
         text.setTextAlign(Paint.Align.CENTER);
-        text.setTextSize(seatR * 0.95f);
-        c.drawText(p.name.substring(0, 1).toUpperCase(), x, y + seatR * 0.34f, text);
 
         // name, tile count, status under the avatar (above it for the top seat's right side)
         text.setTextSize(seatR * 0.42f);
@@ -306,6 +323,28 @@ final class GameView extends View implements Game.Listener {
             text.setTextAlign(Paint.Align.CENTER);
             c.drawText(b, tmp.centerX(), tmp.bottom - bh * 0.27f, text);
         }
+    }
+
+    private void say(int seat, String... lines) {
+        if (seat == 0 || !prefs.chatter()) return;
+        says[seat] = lines[rnd.nextInt(lines.length)];
+        saysUntil[seat] = SystemClock.uptimeMillis() + 2600;
+    }
+
+    /** Next to the avatar: left of the right and top seats, right of the left seat. */
+    private void drawBubble(Canvas c, int s, long now) {
+        if (says[s] == null || now > saysUntil[s]) return;
+        float a = Math.min(1f, (saysUntil[s] - now) / 300f);
+        text.setTextSize(seatR * 0.46f);
+        text.setTextAlign(Paint.Align.CENTER);
+        float w = text.measureText(says[s]) + seatR * 0.8f, h = seatR * 0.95f, y = seatY[s];
+        float dir = s == 3 ? 1 : -1, near = seatX[s] + dir * seatR * 1.5f, far = near + dir * w;
+        fill.setColor(TileArt.withAlpha(0xFFF7F1E3, a));
+        tmp.set(Math.min(near, far), y - h / 2, Math.max(near, far), y + h / 2);
+        c.drawRoundRect(tmp, h * 0.4f, h * 0.4f, fill);
+        c.drawCircle(near - dir * seatR * 0.1f, y + h * 0.22f, seatR * 0.14f, fill);
+        text.setColor(TileArt.withAlpha(0xFF22252A, a));
+        c.drawText(says[s], tmp.centerX(), y + seatR * 0.16f, text);
     }
 
     private boolean myDraw() { return g.turn == 0 && g.phase == Game.Phase.DRAW; }
@@ -478,6 +517,7 @@ final class GameView extends View implements Game.Listener {
 
     private void drawStatus(Canvas c) {
         String s = statusText();
+        if (timing()) s += " · " + (turnLeft + 999) / 1000 + " sn";
         text.setTextAlign(Paint.Align.CENTER);
         text.setTextSize(btnH * 0.36f);
         float w = text.measureText(s) + btnH * 0.8f, h = btnH * 0.62f;
@@ -498,6 +538,13 @@ final class GameView extends View implements Game.Listener {
             stroke.setColor(TileArt.withAlpha(TileArt.GOLD, 0.35f + 0.4f * pulse));
             stroke.setStrokeWidth(dp * 2.5f);
             c.drawRoundRect(rack, rad, rad, stroke);
+        }
+        if (timing()) {
+            // time left, along the top edge of the rack
+            float x0 = rack.left + rad, full = rack.width() - rad * 2, k = Math.max(0f, turnLeft / (float) turnLimit);
+            fill.setColor(turnLeft <= 5000 ? 0xFFE5533D : TileArt.GOLD);
+            tmp.set(x0, rack.top - dp * 2, x0 + full * k, rack.top + dp * 2);
+            c.drawRoundRect(tmp, dp * 2, dp * 2, fill);
         }
         for (int row = 0; row < Player.ROWS; row++) {
             RectF s0 = slots[row * Player.COLS];
@@ -785,6 +832,40 @@ final class GameView extends View implements Game.Listener {
         invalidate();
     }
 
+    private boolean timing() { return turnLimit > 0 && !autoplay && (myDraw() || myPlay()); }
+
+    private final Runnable clock = new Runnable() {
+        @Override public void run() {
+            long now = SystemClock.uptimeMillis(), passed = now - lastTick;
+            lastTick = now;
+            if (timing()) {
+                int turn = g.handNo * 1000 + g.turnCount;
+                if (turn != timedTurn) { timedTurn = turn; turnLeft = turnLimit; }
+                else if (hasWindowFocus()) {
+                    long before = turnLeft;
+                    turnLeft -= Math.min(passed, 500);
+                    if (turnLeft <= 5000 && turnLeft > 0 && before / 1000 != turnLeft / 1000) haptic();
+                    if (turnLeft <= 0) timeUp();
+                }
+            }
+            handler.postDelayed(this, 200);
+        }
+    };
+
+    /** Out of time: draws if needed and discards what the hint would. */
+    private void timeUp() {
+        dragging = false; src = Src.NONE; dragTile = null; pressed = null;
+        if (g.mustUse != null) g.returnDiscard(0);
+        if (myDraw()) g.drawStock(0, -1);
+        if (myPlay()) {
+            Tile t = hintBot.suggestDiscard(g, 0);
+            if (t != null) g.discard(0, t);
+        }
+        selected.clear();
+        showBanner("Süre doldu, taş senin yerine atıldı", 0xFFB23A3A);
+        refresh();
+    }
+
     private final Runnable botStep = new Runnable() {
         @Override public void run() {
             if (g.phase != Game.Phase.DRAW && g.phase != Game.Phase.PLAY) return;
@@ -862,6 +943,10 @@ final class GameView extends View implements Game.Listener {
                 break;
             case OPEN:
                 showBanner(e.text, TileArt.seatColor(e.player) == TileArt.GOLD ? 0xFFB07F22 : 0xFF2E5F7D);
+                if (e.player == 0) {
+                    if (g.partners) say(2, "Aferin ortak!", "Güzel açtın!");
+                    else say(1 + rnd.nextInt(3), "Vay, erken açtın!", "Eline sağlık");
+                } else say(e.player, "Açtım!", "Hadi bakalım", "Sıra sizde");
                 sounds.clack();
                 break;
             case MELD:
@@ -881,11 +966,20 @@ final class GameView extends View implements Game.Listener {
         switch (e.type) {
             case PENALTY:
                 showBanner(e.text, 0xFFB23A3A);
+                if (e.player != 0) say(e.player, "Eyvah!", "Hay aksi!");
+                else if (e.text.contains("okey")) say(g.partners ? 2 : 1, g.partners ? "Ortak, okey attın!" : "Okey attın ha!");
+                else say(g.partners ? 2 : 1, g.partners ? "Ortak, o işlekti!" : "O taş işlekti!");
                 break;
             case HAND_END: {
                 if (e.player == 0) sounds.chime();
                 final Game.HandResult r = g.last;
-                handler.postDelayed(() -> host.onHandEnd(r), 1100);
+                if (r.winner > 0) say(r.winner, r.okey ? "Okeyle bitirdim!" : "Bitti!", r.okey ? "Okey de benden!" : "Bu el benim!");
+                else if (r.winner == 0) {
+                    if (g.partners) say(2, "İşte bu ortak!", "Harikasın!");
+                    else say(1 + rnd.nextInt(3), "Helal olsun!", "Şanslısın!", "Tebrikler");
+                }
+                host.onHandOver(r);
+                handler.postDelayed(() -> host.onHandEnd(r), r.winner >= 0 && prefs.chatter() ? 1900 : 1100);
                 break;
             }
             default:
