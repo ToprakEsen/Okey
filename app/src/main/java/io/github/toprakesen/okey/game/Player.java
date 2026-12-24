@@ -18,6 +18,8 @@ public final class Player {
     // per hand
     public boolean opened, pairsOpened;
     public int openTurn = -1;
+    /** 101: what the opening was worth (points, or number of pairs); 0 until opened. */
+    public int openPoints, openPairs;
     public int handPenalty;
     public boolean showedIndicator;
     public boolean acted; // drew or discarded at least once this hand
@@ -30,6 +32,7 @@ public final class Player {
         for (int i = 0; i < SLOTS; i++) rack[i] = null;
         opened = pairsOpened = false;
         openTurn = -1;
+        openPoints = openPairs = 0;
         handPenalty = 0;
         showedIndicator = false;
         acted = false;

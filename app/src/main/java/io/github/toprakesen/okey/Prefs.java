@@ -22,6 +22,16 @@ final class Prefs {
     int startPoints() { return sp.getInt("startPoints", 20); }
     void startPoints(int v) { sp.edit().putInt("startPoints", v).apply(); }
 
+    /** 101 katlamalı: every opening has to beat the earlier ones. */
+    boolean doubling() { return sp.getBoolean("doubling", false); }
+    void doubling(boolean v) { sp.edit().putBoolean("doubling", v).apply(); }
+
+    /** The game left unfinished (Game.save text), or null. */
+    String savedGame() { return sp.getString("save", null); }
+    String savedSummary() { return sp.getString("saveSummary", ""); }
+    void saveGame(String data, String summary) { sp.edit().putString("save", data).putString("saveSummary", summary).apply(); }
+    void clearSave() { sp.edit().remove("save").remove("saveSummary").apply(); }
+
     boolean sound() { return sp.getBoolean("sound", true); }
     void sound(boolean v) { sp.edit().putBoolean("sound", v).apply(); }
 

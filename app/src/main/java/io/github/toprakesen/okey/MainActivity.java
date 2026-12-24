@@ -59,7 +59,7 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private Game game;
     private GameView gameView;
-    private boolean statsRecorded;
+    private boolean statsRecorded, demo;
     private AlertDialog handDialog;
 
     private TextView footer;
@@ -78,9 +78,25 @@ public final class MainActivity extends Activity implements GameView.Host {
         immersive(); // needs the decor view, which setContentView creates
         String demo = getIntent().getStringExtra("demo");
         if (demo != null) {
-            startGame(demo.startsWith("101") ? Game.Mode.YUZBIR : Game.Mode.CLASSIC);
-            gameView.setAutoplay(true, demo.equals("101el"));
+            this.demo = true;
+            startGame(demo.startsWith("101") ? Game.Mode.YUZBIR : Game.Mode.CLASSIC, demo.contains("esli"));
+            gameView.setAutoplay(true, demo.endsWith("el"));
         }
+    }
+
+    @Override protected void onPause() {
+        saveGame();
+        super.onPause();
+    }
+
+    /** Keeps the running game so the menu can offer "Devam Et" (also after Android closed the app). */
+    private void saveGame() {
+        if (game == null || demo) return;
+        if (game.phase == Game.Phase.GAME_OVER) { prefs.clearSave(); return; }
+        String summary;
+        if (game.classic()) summary = "Klasik · " + game.players[0].total + " puan";
+        else summary = (game.partners ? "Eşli 101" : "101") + (game.doubling ? " katlamalı" : "") + " · El " + Math.max(1, game.handNo) + "/" + game.handsTotal;
+        prefs.saveGame(game.save(), summary);
     }
 
     @Override protected void onResume() {
@@ -122,6 +138,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     // ------------------------------------------------------------------ menu
 
     private void showMenu() {
+        saveGame();
         if (gameView != null) { gameView.stop(); gameView = null; }
         game = null;
         setBackHandler(false);
@@ -150,10 +167,16 @@ public final class MainActivity extends Activity implements GameView.Host {
         slp.bottomMargin = px(18);
         col.addView(sub, slp);
 
+        String saved = prefs.savedGame();
+        int nBig = saved != null ? 4 : 3;
+        float screenDp = getResources().getDisplayMetrics().widthPixels / dp;
+        int bigW = (int) Math.min(230, (screenDp - 32) / nBig - 12);
         LinearLayout big = new LinearLayout(this);
         big.setGravity(Gravity.CENTER);
-        big.addView(button("Klasik Okey", "14 taş · gösterge · çifte gitme", true, v -> startGame(Game.Mode.CLASSIC)), bigLp());
-        big.addView(button("101 Okey", "21 taş · 101 ile aç · işle", true, v -> startGame(Game.Mode.YUZBIR)), bigLp());
+        if (saved != null) big.addView(button("Devam Et", prefs.savedSummary(), true, v -> resumeGame()), bigLp(bigW));
+        big.addView(button("Klasik Okey", "14 taş · gösterge", true, v -> askNewGame(Game.Mode.CLASSIC, false)), bigLp(bigW));
+        big.addView(button("101 Okey", "21 taş · 101 ile aç", true, v -> askNewGame(Game.Mode.YUZBIR, false)), bigLp(bigW));
+        big.addView(button("Eşli 101", "karşındaki bot eşin", true, v -> askNewGame(Game.Mode.YUZBIR, true)), bigLp(bigW));
         col.addView(big);
 
         LinearLayout small = new LinearLayout(this);
@@ -185,9 +208,9 @@ public final class MainActivity extends Activity implements GameView.Host {
         installUpdateIfReady();
     }
 
-    private LinearLayout.LayoutParams bigLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(230), px(72));
-        lp.setMargins(px(8), 0, px(8), 0);
+    private LinearLayout.LayoutParams bigLp(int widthDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(widthDp), px(72));
+        lp.setMargins(px(6), 0, px(6), 0);
         return lp;
     }
 
@@ -255,11 +278,37 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     // ------------------------------------------------------------------ game
 
-    private void startGame(Game.Mode mode) {
+    /** A new game from the menu; asks first when it would throw away the saved one. */
+    private void askNewGame(Game.Mode mode, boolean partners) {
+        if (prefs.savedGame() == null) { startGame(mode, partners); return; }
+        confirm("Yarım kalan oyun (" + prefs.savedSummary() + ") silinip yeni oyun başlasın mı?", "Yeni oyun", () -> startGame(mode, partners));
+    }
+
+    private void startGame(Game.Mode mode, boolean partners) {
+        if (!demo) prefs.clearSave();
         List<String> pool = new ArrayList<>(Arrays.asList(BOT_NAMES));
         Collections.shuffle(pool);
         String[] names = {prefs.name(), pool.get(0), pool.get(1), pool.get(2)};
-        game = new Game(mode, names, prefs.hands101(), prefs.startPoints(), System.nanoTime());
+        play(new Game(mode, names, prefs.hands101(), prefs.startPoints(), System.nanoTime(), partners, prefs.doubling()));
+    }
+
+    private void resumeGame() {
+        String s = prefs.savedGame();
+        if (s == null) return;
+        Game g;
+        try {
+            g = Game.load(s, System.nanoTime());
+        } catch (IllegalArgumentException e) {
+            prefs.clearSave();
+            toast("Kayıtlı oyun açılamadı.");
+            showMenu();
+            return;
+        }
+        play(g);
+    }
+
+    private void play(Game g) {
+        game = g;
         statsRecorded = false;
         sounds.enabled = prefs.sound();
         gameView = new GameView(this, game, prefs.level(), this, prefs, sounds);
@@ -301,13 +350,13 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     @Override public void onMenu() {
         if (game == null) return;
-        String[] items = {"Devam et", "Puan tablosu", "Kurallar", "Yeni oyun", "Ana menüye dön"};
+        String[] items = {"Devam et", "Puan tablosu", "Kurallar", "Yeni oyun", "Ana menüye dön (oyun kaydedilir)"};
         showDialog(dialog().setTitle("Oyun durdu").setItems(items, (d, which) -> {
             switch (which) {
                 case 1: onHandEnd(null); break;
                 case 2: showRules(); break;
-                case 3: confirm("Bu oyun bırakılıp yenisi başlasın mı?", "Yeni oyun", () -> startGame(game.mode)); break;
-                case 4: confirm("Oyundan çıkılsın mı? Bu oyun kaydedilmez.", "Çık", this::showMenu); break;
+                case 3: confirm("Bu oyun bırakılıp yenisi başlasın mı?", "Yeni oyun", () -> startGame(game.mode, game.partners)); break;
+                case 4: showMenu(); break;
                 default: break;
             }
         }));
@@ -351,7 +400,18 @@ public final class MainActivity extends Activity implements GameView.Host {
             int s = rank[i];
             String delta = r == null ? "" : (r.delta[s] > 0 ? "+" : "") + r.delta[s];
             if (r != null && r.delta[s] == 0) delta = "0";
-            t.addView(row(new String[]{(i + 1) + ". " + game.players[s].name, delta, Integer.toString(game.players[s].total)}, false, s == 0));
+            String name = game.players[s].name + (game.partners && s == 2 ? " (eşin)" : "");
+            t.addView(row(new String[]{(game.partners ? "" : (i + 1) + ". ") + name, delta, Integer.toString(game.players[s].total)}, false, s == 0));
+        }
+        if (game.partners) {
+            // team lines: the sum of both seats
+            for (int team = 0; team < 2; team++) {
+                String d = "";
+                if (r != null) { int x = r.delta[team] + r.delta[team + 2]; d = (x > 0 ? "+" : "") + x; }
+                String label = team == 0 ? "Takımın (" + game.players[0].name + " + " + game.players[2].name + ")"
+                        : "Rakip (" + game.players[1].name + " + " + game.players[3].name + ")";
+                t.addView(row(new String[]{label, d, Integer.toString(game.teamTotal(team))}, false, team == 0));
+            }
         }
         box.addView(t);
 
@@ -360,7 +420,8 @@ public final class MainActivity extends Activity implements GameView.Host {
         foot.setTextSize(12);
         foot.setPadding(0, px(10), 0, 0);
         foot.setText(classic ? "Herkes " + game.startPoints + " puanla başlar; puanı 0'a inen olunca oyun biter. En çok puan kalan kazanır."
-                : game.handsTotal + " elin toplamında en az cezası olan kazanır. El " + game.handNo + "/" + game.handsTotal + ".");
+                : game.handsTotal + " elin toplamında en az cezası olan " + (game.partners ? "takım" : "") + " kazanır. El " + game.handNo + "/" + game.handsTotal + "."
+                + (game.doubling ? " Katlamalı: her açış öncekini geçmeli." : ""));
         box.addView(foot);
 
         ScrollView sv = new ScrollView(this);
@@ -371,8 +432,11 @@ public final class MainActivity extends Activity implements GameView.Host {
         } else if (r.gameOver) {
             recordStats(r);
             String winner = game.players[r.ranking[0]].name;
-            b.setTitle(r.ranking[0] == 0 ? "Tebrikler, kazandın!" : "Oyun bitti · kazanan " + winner)
-                    .setPositiveButton("Yeni oyun", (d, w) -> startGame(game.mode))
+            if (game.partners) winner += " ve " + game.players[Game.partner(r.ranking[0])].name;
+            String title = game.humanWon() ? (game.partners ? "Tebrikler, kazandınız!" : "Tebrikler, kazandın!")
+                    : game.partners && game.teamTotal(0) == game.teamTotal(1) ? "Oyun bitti · berabere" : "Oyun bitti · kazanan " + winner;
+            b.setTitle(title)
+                    .setPositiveButton("Yeni oyun", (d, w) -> startGame(game.mode, game.partners))
                     .setNegativeButton("Ana menü", (d, w) -> showMenu());
         } else {
             b.setTitle(r.title)
@@ -380,15 +444,16 @@ public final class MainActivity extends Activity implements GameView.Host {
                     .setNegativeButton("Ana menü", (d, w) -> showMenu());
         }
         handDialog = showDialog(b);
-        if (r != null && r.gameOver && r.ranking[0] == 0) sounds.chime();
+        if (r != null && r.gameOver && game.humanWon()) sounds.chime();
     }
 
     private void recordStats(Game.HandResult r) {
-        if (statsRecorded) return;
+        if (statsRecorded || demo) return;
         statsRecorded = true;
-        String m = game.classic() ? "classic" : "yuzbir";
+        prefs.clearSave();
+        String m = game.classic() ? "classic" : game.partners ? "esli" : "yuzbir";
         prefs.bump(m + "_played");
-        if (r.ranking[0] == 0) prefs.bump(m + "_won");
+        if (game.humanWon()) prefs.bump(m + "_won");
     }
 
     private TableRow row(String[] cells, boolean header, boolean me) {
@@ -474,6 +539,9 @@ public final class MainActivity extends Activity implements GameView.Host {
         RadioGroup pts = radios(new String[]{"10", "20", "30"}, indexOf(ptsOpts, prefs.startPoints()));
         box.addView(pts);
 
+        Switch doubling = toggle("101: katlamalı (her açış öncekini geçmeli)", prefs.doubling());
+        box.addView(doubling);
+
         Switch sound = toggle("Ses", prefs.sound());
         Switch vib = toggle("Titreşim", prefs.haptics());
         Switch upd = toggle("Güncellemeleri otomatik indir ve kur", prefs.autoUpdate());
@@ -489,6 +557,7 @@ public final class MainActivity extends Activity implements GameView.Host {
                     prefs.level(checked(level));
                     prefs.hands101(handsOpts[Math.max(0, checked(hands))]);
                     prefs.startPoints(ptsOpts[Math.max(0, checked(pts))]);
+                    prefs.doubling(doubling.isChecked());
                     prefs.sound(sound.isChecked());
                     prefs.haptics(vib.isChecked());
                     prefs.autoUpdate(upd.isChecked());
@@ -578,15 +647,26 @@ public final class MainActivity extends Activity implements GameView.Host {
             + "Okey atarak bitiş ve çiftten açanlar için cezalar iki katına çıkar. Elde kalan okey 101 sayılır.\n"
             + "• Yerde taş biterse açamayanlar 202, açanlar elindekinin toplamını yazar.\n"
             + "• Seçtiğin el sayısı sonunda toplam cezası en az olan kazanır.\n\n"
+            + "EŞLİ 101\n"
+            + "• Karşında oturan oyuncu eşindir; ikinizin cezası takım toplamı olarak yazılır, toplamı az olan takım kazanır.\n"
+            + "• Biri elini bitirince eşi o el ceza yazmaz. Eşinin açması seni korumaz: açamayan yine 202 yer.\n\n"
+            + "KATLAMALI 101 (ayarlardan açılır)\n"
+            + "• Her açış bir öncekini geçmeli: biri 120 ile açtıysa sonraki en az 121 ile açar. Çiftler ayrı sayılır: "
+            + "biri 6 çiftle açtıysa sonraki en az 7 çift ister.\n"
+            + "• Eşlide takım bu sınırı bir kez geçer: eşin açtıysa sana 101 (ya da 5 çift) yeter.\n\n"
             + "KISAYOLLAR\n"
             + "• Seri Diz perleri, Çift Diz çiftleri yan yana dizer. Taşları ıstakada sürükleyerek de dizebilirsin.\n"
-            + "• Bir taşa iki kez dokunmak onu atar. Desteye ya da soldaki taşa dokunmak çeker.";
+            + "• Bir taşa iki kez dokunmak onu atar. Desteye ya da soldaki taşa dokunmak çeker.\n"
+            + "• İpucu ne yapman gerektiğini söyler; atılacak taşı da seçer.\n"
+            + "• Oyundan çıkınca oyun kaydedilir; menüde Devam Et ile kaldığın yerden sürer.";
 
     private void showStats() {
         int cp = prefs.stat("classic_played"), cw = prefs.stat("classic_won");
         int yp = prefs.stat("yuzbir_played"), yw = prefs.stat("yuzbir_won");
+        int ep = prefs.stat("esli_played"), ew = prefs.stat("esli_won");
         String s = "Klasik okey: " + cp + " oyun, " + cw + " birincilik" + pct(cw, cp) + "\n\n"
-                + "101 okey: " + yp + " oyun, " + yw + " birincilik" + pct(yw, yp);
+                + "101 okey: " + yp + " oyun, " + yw + " birincilik" + pct(yw, yp) + "\n\n"
+                + "Eşli 101: " + ep + " oyun, " + ew + " galibiyet" + pct(ew, ep);
         showDialog(dialog().setTitle("İstatistik").setMessage(s).setPositiveButton("Tamam", null));
     }
 

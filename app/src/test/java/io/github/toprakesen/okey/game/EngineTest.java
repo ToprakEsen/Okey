@@ -79,20 +79,76 @@ public class EngineTest {
         }
     }
 
-    @Test public void simulateClassic() { simulate(Game.Mode.CLASSIC, 300); }
+    @Test public void doublingBars() {
+        Game g = new Game(Game.Mode.YUZBIR, new String[]{"A", "B", "C", "D"}, 3, 20, 1, false, true);
+        g.startHand();
+        assertEquals(101, g.pointsBar(0));
+        g.players[1].opened = true; g.players[1].openPoints = 120;
+        g.players[2].opened = true; g.players[2].pairsOpened = true; g.players[2].openPairs = 6;
+        assertEquals(121, g.pointsBar(0));
+        assertEquals(7, g.pairsBar(0));
+        assertEquals(101, g.pointsBar(1)); // nobody else opened with points
+        // eşli: seat 0's partner (2) has opened, so seat 0 needs only the base; seat 3 must beat team 0
+        Game e = new Game(Game.Mode.YUZBIR, new String[]{"A", "B", "C", "D"}, 3, 20, 1, true, true);
+        e.startHand();
+        e.players[2].opened = true; e.players[2].openPoints = 130;
+        assertEquals(101, e.pointsBar(0));
+        assertEquals(131, e.pointsBar(3));
+        assertEquals(131, e.pointsBar(1));
+        // without katlamalı the bar never moves
+        Game f = new Game(Game.Mode.YUZBIR, new String[]{"A", "B", "C", "D"}, 3, 20, 1, true, false);
+        f.startHand();
+        f.players[1].opened = true; f.players[1].openPoints = 150;
+        assertEquals(101, f.pointsBar(0));
+    }
 
-    @Test public void simulateYuzbir() { simulate(Game.Mode.YUZBIR, 300); }
+    @Test public void saveRoundTripNames() {
+        Game g = new Game(Game.Mode.YUZBIR, new String[]{"Ç|ağ=la\nx", "B", "C", "D"}, 5, 20, 3, true, true);
+        g.startHand();
+        String s = g.save();
+        Game h = Game.load(s, 9);
+        assertEquals(s, h.save());
+        assertEquals("Ç|ağ=la\nx", h.players[0].name);
+        assertTrue(h.partners && h.doubling);
+        try { Game.load("nonsense", 1); fail(); } catch (IllegalArgumentException expected) { }
+        try { Game.load(s.replace("p2=", "q2="), 1); fail(); } catch (IllegalArgumentException expected) { }
+    }
 
-    private void simulate(Game.Mode mode, int games) {
+    @Test public void simulateClassic() { simulate(Game.Mode.CLASSIC, 300, false, false); }
+
+    @Test public void simulateYuzbir() { simulate(Game.Mode.YUZBIR, 300, false, false); }
+
+    @Test public void simulateYuzbirPartnersDoubling() { simulate(Game.Mode.YUZBIR, 150, true, true); }
+
+    @Test public void simulateYuzbirPartners() { simulate(Game.Mode.YUZBIR, 100, true, false); }
+
+    @Test public void simulateYuzbirDoubling() { simulate(Game.Mode.YUZBIR, 150, false, true); }
+
+    private void simulate(Game.Mode mode, int games, boolean partners, boolean doubling) {
         long maxStep = 0, t0 = System.nanoTime();
-        int wins = 0, draws = 0, hands = 0, openedSum = 0, quickAdded = 0;
+        int wins = 0, draws = 0, hands = 0, openedSum = 0, quickAdded = 0, saves = 0, partnerZero = 0;
+        Bot hinter = new Bot(2, 77);
         for (int s = 0; s < games; s++) {
-            Game g = new Game(mode, new String[]{"A", "B", "C", "D"}, 3, 20, s);
+            Game g = new Game(mode, new String[]{"A", "B", "C", "D"}, 3, 20, s, partners, doubling);
             Bot[] bots = {new Bot(2, s), new Bot(1, s + 1), new Bot(0, s + 2), new Bot(2, s + 3)};
             g.startHand();
             int guard = 0;
             while (g.phase != Game.Phase.GAME_OVER && guard++ < 100000) {
+                // save and load now and then, and play on with the loaded copy
+                if (guard % 9 == 0 && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY)) {
+                    String sv = g.save();
+                    Game loaded = Game.load(sv, s * 31L + guard);
+                    assertEquals(sv, loaded.save());
+                    g = loaded;
+                    saves++;
+                    checkTiles(g);
+                }
                 if (g.phase == Game.Phase.HAND_OVER) {
+                    if (partners && g.last != null && g.last.winner >= 0) {
+                        int pt = Game.partner(g.last.winner);
+                        assertEquals(g.players[pt].handPenalty, g.last.delta[pt] - 0);
+                        partnerZero++;
+                    }
                     hands++;
                     for (Player pl : g.players) if (pl.opened) openedSum++;
                     if (g.last.winner >= 0) wins++; else draws++;
@@ -103,6 +159,13 @@ public class EngineTest {
                 int p = g.turn;
                 Game.Phase before = g.phase;
                 int tc = g.turnCount;
+                if (p == 0) {
+                    // the hint button asks a bot; it must not change the game
+                    String sv = g.save();
+                    if (g.phase == Game.Phase.DRAW) hinter.suggestTake(g, 0);
+                    else assertTrue(g.players[0].has(hinter.suggestDiscard(g, 0)));
+                    assertEquals(sv, g.save());
+                }
                 long a = System.nanoTime();
                 if (g.phase == Game.Phase.DRAW) bots[p].draw(g, p);
                 else {
@@ -126,12 +189,22 @@ public class EngineTest {
             hands++;
             if (g.last.winner >= 0) wins++; else draws++;
             assertEquals(Game.Phase.GAME_OVER, g.phase);
+            if (partners) {
+                int[] r = g.ranking();
+                assertEquals(Game.team(r[0]), Game.team(r[1]));
+                assertTrue(g.teamTotal(Game.team(r[0])) <= g.teamTotal(Game.team(r[2])));
+                assertEquals(g.humanWon(), g.teamTotal(0) < g.teamTotal(1));
+            } else if (!g.classic()) assertEquals(g.humanWon(), g.ranking()[0] == 0);
         }
-        System.out.printf("%s: %d games, %d hands (%d won, %d stock out), opened/hand %.2f, quick-added %d, max bot step %.1f ms, total %.1f s%n",
-                mode, games, hands, wins, draws, openedSum / (double) hands, quickAdded, maxStep / 1e6, (System.nanoTime() - t0) / 1e9);
+        System.out.printf("%s%s%s: %d games, %d hands (%d won, %d stock out), opened/hand %.2f, quick-added %d, saves %d, max bot step %.1f ms, total %.1f s%n",
+                mode, partners ? " eşli" : "", doubling ? " katlamalı" : "", games, hands, wins, draws, openedSum / (double) hands, quickAdded, saves,
+                maxStep / 1e6, (System.nanoTime() - t0) / 1e9);
+        assertTrue(saves > games);
+        if (partners) assertTrue("partner scoring never checked", partnerZero > 0);
         if (mode == Game.Mode.YUZBIR) assertTrue("quickAdd never used", quickAdded > 0);
         // 101 leaves only 20 tiles in the pile: many hands end with it empty
-        assertTrue("too many draws", mode == Game.Mode.CLASSIC ? wins > draws * 5 : wins * 3 > hands);
+        // katlamalı: every opening has to beat the last one, so fewer players open and more hands run dry
+        assertTrue("too many draws", mode == Game.Mode.CLASSIC ? wins > draws * 5 : doubling ? wins * 6 > hands : wins * 3 > hands);
     }
 
     private static void checkTotals(Game g) {

@@ -49,6 +49,7 @@ final class GameView extends View implements Game.Listener {
 
     private final Game g;
     private final Bot[] bots = new Bot[4];
+    private final Bot hintBot = new Bot(2, 4242);
     private final Host host;
     private final Prefs prefs;
     private final Sounds sounds;
@@ -80,6 +81,7 @@ final class GameView extends View implements Game.Listener {
     }
     private final List<Btn> buttons = new ArrayList<>();
     private Btn pressed;
+    private float btnText;
 
     // hints recomputed when the state changes
     private Tile finishTile;
@@ -130,8 +132,10 @@ final class GameView extends View implements Game.Listener {
         setHapticFeedbackEnabled(true);
     }
 
+    /** A new game deals the first hand; a saved one carries on where it was left. */
     void start() {
-        g.startHand();
+        if (g.handNo == 0) g.startHand();
+        else if (g.phase == Game.Phase.HAND_OVER) g.nextHand();
         refresh();
     }
 
@@ -182,7 +186,7 @@ final class GameView extends View implements Game.Listener {
         okeyRect.set(indRect.right + ptw * 0.5f, sy + pth - ow2 * 1.36f, indRect.right + ptw * 0.5f + ow2, sy + pth);
 
         menuBtn.set(margin, margin, margin + H * 0.085f, margin + H * 0.085f);
-        scoreBtn.set(W - margin - H * 0.2f, margin, W - margin, margin + H * 0.085f);
+        scoreBtn.set(W - margin - H * 0.26f, margin, W - margin, margin + H * 0.085f);
 
         statusY = rack.top - btnH - margin * 1.5f;
         meldArea.set(W * 0.105f, H * 0.255f, W * 0.895f, statusY - margin * 2.2f);
@@ -242,12 +246,21 @@ final class GameView extends View implements Game.Listener {
         c.drawRoundRect(scoreBtn, scoreBtn.height() * 0.3f, scoreBtn.height() * 0.3f, fill);
         text.setColor(0xFFFFFFFF);
         text.setTextAlign(Paint.Align.CENTER);
-        text.setTextSize(scoreBtn.height() * 0.3f);
-        String top = g.classic() ? "Klasik" : "101 · El " + g.handNo + "/" + g.handsTotal;
-        String bottom = g.classic() ? g.players[0].total + " puan" : g.players[0].total + " ceza";
+        String top = g.classic() ? "Klasik" : (g.partners ? "Eşli" : "101") + (g.doubling ? " katlamalı" : "") + " · El " + g.handNo + "/" + g.handsTotal;
+        String bottom = g.classic() ? g.players[0].total + " puan"
+                : g.partners ? "Biz " + g.teamTotal(0) + " · Onlar " + g.teamTotal(1) : g.players[0].total + " ceza";
+        fitText(top, scoreBtn.width() * 0.9f, scoreBtn.height() * 0.3f);
         c.drawText(top, scoreBtn.centerX(), scoreBtn.top + scoreBtn.height() * 0.42f, text);
         text.setColor(TileArt.GOLD);
+        fitText(bottom, scoreBtn.width() * 0.9f, scoreBtn.height() * 0.3f);
         c.drawText(bottom, scoreBtn.centerX(), scoreBtn.top + scoreBtn.height() * 0.8f, text);
+    }
+
+    /** Sets the text size to at most max, smaller if the text would be wider than width. */
+    private void fitText(String s, float width, float max) {
+        text.setTextSize(max);
+        float w = text.measureText(s);
+        if (w > width) text.setTextSize(max * width / w);
     }
 
     private void drawSeat(Canvas c, int s, float pulse) {
@@ -272,8 +285,10 @@ final class GameView extends View implements Game.Listener {
         text.setTextSize(seatR * 0.42f);
         text.setColor(0xFFFFFFFF);
         float ny = y + seatR * 1.62f;
-        if (s == 2) { text.setTextAlign(Paint.Align.LEFT); c.drawText(p.name, x + seatR * 1.35f, y - seatR * 0.05f, text); }
-        else c.drawText(p.name, x, ny, text);
+        String name = g.partners && s == 2 ? p.name + " · eşin" : p.name;
+        if (g.partners && s == 2) text.setColor(TileArt.GOLD);
+        if (s == 2) { text.setTextAlign(Paint.Align.LEFT); c.drawText(name, x + seatR * 1.35f, y - seatR * 0.05f, text); }
+        else c.drawText(name, x, ny, text);
         String info = p.count() + " taş · " + (g.classic() ? p.total + " p" : p.total + " c");
         text.setTextSize(seatR * 0.34f);
         text.setColor(0xCCFFFFFF);
@@ -455,7 +470,8 @@ final class GameView extends View implements Game.Listener {
         }
         Player me = g.players[0];
         if (g.mustUse != null) return "Aldığın taşı bu el yere koymalısın (Aç / Per Aç / perlere sürükle)";
-        if (!me.opened) return openValue >= Game.OPEN_MIN ? "Açabilirsin: " + openValue + " puan hazır" : "Elindeki perler: " + Math.max(openValue, 0) + " / 101 · bir taş at";
+        int bar = g.pointsBar(0);
+        if (!me.opened) return openValue >= bar ? "Açabilirsin: " + openValue + " puan hazır" : "Elindeki perler: " + Math.max(openValue, 0) + " / " + bar + " · bir taş at";
         return g.fittingTiles(0).isEmpty() ? "Per açabilir ya da bir taş atabilirsin"
                 : "+ işaretli taşlar işlenebilir: Hızlı İşle ya da pere sürükle · sonra bir taş at";
     }
@@ -526,7 +542,7 @@ final class GameView extends View implements Game.Listener {
         if (banner == null || now > bannerUntil) return;
         float a = Math.min(1f, (bannerUntil - now) / 300f);
         text.setTextAlign(Paint.Align.CENTER);
-        text.setTextSize(btnH * 0.4f);
+        fitText(banner, W * 0.86f, btnH * 0.4f);
         float w = text.measureText(banner) + btnH, h = btnH * 0.8f;
         // between the top row (pile, indicator) and the melds
         float y = Math.min(H * 0.215f, meldArea.top - h * 0.55f);
@@ -537,10 +553,12 @@ final class GameView extends View implements Game.Listener {
         c.drawText(banner, W / 2, y + btnH * 0.14f, text);
     }
 
-    private void showBanner(String s, int color) {
+    private void showBanner(String s, int color) { showBanner(s, color, 2200); }
+
+    private void showBanner(String s, int color, long ms) {
         banner = s;
         bannerColor = color;
-        bannerUntil = SystemClock.uptimeMillis() + 2200;
+        bannerUntil = SystemClock.uptimeMillis() + ms;
         invalidate();
     }
 
@@ -553,6 +571,7 @@ final class GameView extends View implements Game.Listener {
         Player me = g.players[0];
         buttons.add(new Btn("Seri Diz", false, this::arrangeRuns));
         buttons.add(new Btn("Çift Diz", false, this::arrangePairs));
+        if (myDraw() || myPlay()) buttons.add(new Btn("İpucu", false, this::hint));
         if (g.canShow(0)) buttons.add(new Btn("Göster", true, () -> act(g.showIndicator(0))));
         if (myPlay()) {
             if (g.classic()) {
@@ -560,7 +579,7 @@ final class GameView extends View implements Game.Listener {
             } else {
                 if (g.mustUse != null) buttons.add(new Btn("Geri Bırak", false, () -> act(g.returnDiscard(0))));
                 if (!me.opened) {
-                    buttons.add(new Btn(openValue >= 0 ? "Aç (" + openValue + ")" : "Aç", openValue >= Game.OPEN_MIN, this::openRuns));
+                    buttons.add(new Btn(openValue >= 0 ? "Aç (" + openValue + ")" : "Aç", openValue >= g.pointsBar(0), this::openRuns));
                     buttons.add(new Btn("Çift Aç", pairsReady, this::openPairs));
                 } else {
                     int fit = me.count() > 1 ? g.fittingTiles(0).size() : 0;
@@ -570,10 +589,17 @@ final class GameView extends View implements Game.Listener {
             }
             if (selected.size() == 1) buttons.add(new Btn("At", false, () -> tryDiscard(selected.iterator().next())));
         }
-        text.setTextSize(btnH * 0.38f);
-        float gap = btnH * 0.22f, total = -gap;
+        btnText = btnH * 0.38f;
+        float pad = btnH * 0.9f, gap = btnH * 0.22f, total;
         float[] ws = new float[buttons.size()];
-        for (int i = 0; i < buttons.size(); i++) { ws[i] = text.measureText(buttons.get(i).label) + btnH * 0.9f; total += ws[i] + gap; }
+        for (int pass = 0; ; pass++) {
+            text.setTextSize(btnText);
+            total = -gap;
+            for (int i = 0; i < buttons.size(); i++) { ws[i] = text.measureText(buttons.get(i).label) + pad; total += ws[i] + gap; }
+            // many buttons on a narrow screen: make them smaller rather than run off the edge
+            if (total <= W * 0.97f || pass > 6) break;
+            btnText *= 0.9f; pad *= 0.85f; gap *= 0.85f;
+        }
         float x = W / 2 - total / 2, y = rack.top - btnH - margin * 0.5f;
         for (int i = 0; i < buttons.size(); i++) { buttons.get(i).r.set(x, y, x + ws[i], y + btnH); x += ws[i] + gap; }
     }
@@ -588,7 +614,7 @@ final class GameView extends View implements Game.Listener {
             c.drawRoundRect(b.r, btnH / 2, btnH / 2, stroke);
         }
         text.setTextAlign(Paint.Align.CENTER);
-        text.setTextSize(btnH * 0.38f);
+        text.setTextSize(btnText);
         text.setColor(b.primary ? 0xFF1C1408 : 0xFFFFFFFF);
         c.drawText(b.label, b.r.centerX(), b.r.centerY() + btnH * 0.13f, text);
     }
@@ -652,7 +678,7 @@ final class GameView extends View implements Game.Listener {
         if (o == null) {
             host.toast(g.mustUse != null
                     ? "Aldığın taşla birlikte 101'e ulaşan bir açılış yok. Geri bırakabilirsin."
-                    : "Açmak için perlerin toplamı en az 101 olmalı (şu an " + Math.max(openValue, 0) + ").");
+                    : "Açmak için perlerin toplamı en az " + g.pointsBar(0) + " olmalı (şu an " + Math.max(openValue, 0) + ").");
             return;
         }
         int total = 0;
@@ -663,7 +689,7 @@ final class GameView extends View implements Game.Listener {
 
     private void openPairs() {
         List<List<Tile>> o = g.bestPairs(0);
-        if (o == null) { host.toast("Çiftten açmak için en az 5 çift gerekli (" + Solver.pairCount(g.players[0].hand(), g.jokers) + " var)."); return; }
+        if (o == null) { host.toast("Çiftten açmak için en az " + g.pairsBar(0) + " çift gerekli (" + Solver.pairCount(g.players[0].hand(), g.jokers) + " var)."); return; }
         final List<List<Tile>> fo = o;
         host.confirm(o.size() + " çiftle açılacak. Çiftten açanın cezaları iki kat yazılır ve sonra yalnız çift koyabilir. Açılsın mı?",
                 "Çift Aç", () -> act(g.openPairs(0, fo)));
@@ -675,6 +701,47 @@ final class GameView extends View implements Game.Listener {
         if (n == 0) { host.toast("İşlenecek taş yok."); return; }
         showBanner(n + " taş işlendi", 0xFF2E7D6A);
         act(null);
+    }
+
+    /** İpucu: asks a strong bot what it would do and says it (a tile to discard gets selected). */
+    private void hint() {
+        final int color = 0xFF2E5F7D;
+        if (myDraw()) {
+            Tile d = g.takeable(0);
+            boolean take = hintBot.suggestTake(g, 0);
+            showBanner(take ? "İpucu: soldaki " + tileName(d) + " taşını al" : "İpucu: desteden taş çek", color, 3500);
+            return;
+        }
+        if (!myPlay()) return;
+        Player me = g.players[0];
+        String s = null;
+        Tile pick = null;
+        if (g.classic()) {
+            if (finishTile != null) { pick = finishTile; s = "elin bitiyor! " + tileName(pick) + " taşını Bitir alanına sürükle"; }
+        } else if (g.mustUse != null) {
+            if (me.opened) s = "aldığın taşı bir pere işle ya da per aç";
+            else if (g.bestOpening(0) != null) s = "aldığın taşla açabilirsin: Aç'a bas";
+            else if (g.bestPairs(0) != null) s = "aldığın taşla çiftten açabilirsin: Çift Aç'a bas";
+            else s = "aldığın taşla açamıyorsun: Geri Bırak'a bas";
+        } else if (!me.opened) {
+            if (openValue >= g.pointsBar(0)) s = "açabilirsin: Aç'a bas (" + openValue + " puan)";
+            else if (Solver.pairCount(me.hand(), g.jokers) > g.pairsBar(0)) s = "çiftten açabilirsin: Çift Aç'a bas";
+        } else if (me.count() > 1 && !g.fittingTiles(0).isEmpty()) s = "işlenecek taşların var: Hızlı İşle'ye bas";
+        else if (me.count() > 2 && !g.moreMelds(0).isEmpty()) s = "elindeki peri yere koyabilirsin: Per Aç'a bas";
+        if (s == null) {
+            pick = hintBot.suggestDiscard(g, 0);
+            if (pick == null) return;
+            s = tileName(pick) + " taşını at (seçtim: At'a bas ya da iki kez dokun)";
+        }
+        if (pick != null) { selected.clear(); selected.add(pick); }
+        showBanner("İpucu: " + s, color, 3500);
+    }
+
+    private String tileName(Tile t) {
+        if (t == null) return "";
+        if (g.jokers.isWild(t)) return "okey";
+        if (t.fake) return "sahte okey";
+        return Tile.COLOR_NAMES[t.color].toLowerCase(new java.util.Locale("tr")) + " " + t.num;
     }
 
     private void layMelds() {
@@ -708,7 +775,7 @@ final class GameView extends View implements Game.Listener {
             if (g.classic()) finishTile = g.finishingTile(0);
             else if (!g.players[0].opened) {
                 openValue = g.bestOpeningValue(0);
-                pairsReady = Solver.pairCount(g.players[0].hand(), g.jokers) >= Game.OPEN_PAIRS;
+                pairsReady = Solver.pairCount(g.players[0].hand(), g.jokers) >= g.pairsBar(0);
             }
         } else if (!g.classic() && g.turn == 0 && !g.players[0].opened && g.phase == Game.Phase.DRAW) {
             openValue = g.bestOpeningValue(0);

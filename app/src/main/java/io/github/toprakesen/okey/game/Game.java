@@ -45,6 +45,10 @@ public final class Game {
     public static final int OPEN_MIN = 101, OPEN_PAIRS = 5;
 
     public final Mode mode;
+    /** 101 only: seats 0+2 and 1+3 play as teams (eşli). */
+    public final boolean partners;
+    /** 101 only: every opening has to beat the earlier ones, points and pairs separately (katlamalı). */
+    public final boolean doubling;
     public final Player[] players = new Player[4];
     public final ArrayList<Tile> stock = new ArrayList<>();
     @SuppressWarnings("unchecked")
@@ -64,7 +68,13 @@ public final class Game {
     private Listener listener;
 
     public Game(Mode mode, String[] names, int handsTotal, int startPoints, long seed) {
+        this(mode, names, handsTotal, startPoints, seed, false, false);
+    }
+
+    public Game(Mode mode, String[] names, int handsTotal, int startPoints, long seed, boolean partners, boolean doubling) {
         this.mode = mode;
+        this.partners = partners && mode == Mode.YUZBIR;
+        this.doubling = doubling && mode == Mode.YUZBIR;
         this.handsTotal = handsTotal;
         this.startPoints = startPoints;
         this.rnd = new Random(seed);
@@ -86,6 +96,40 @@ public final class Game {
     public int starter() { return (dealer + 1) % 4; }
 
     public static int prev(int p) { return (p + 3) % 4; }
+
+    /** Eşli: the seat across the table. */
+    public static int partner(int p) { return (p + 2) % 4; }
+
+    /** Eşli: team 0 (seats 0, 2) or team 1 (seats 1, 3). */
+    public static int team(int p) { return p % 2; }
+
+    public int teamTotal(int team) { return players[team].total + players[team + 2].total; }
+
+    /** Points the next opening of this player needs: 101, or more after earlier openings (katlamalı). */
+    public int pointsBar(int p) { return bar(p, OPEN_MIN, false); }
+
+    /** Pairs the next pairs opening of this player needs: 5, or more after earlier ones (katlamalı). */
+    public int pairsBar(int p) { return bar(p, OPEN_PAIRS, true); }
+
+    private int bar(int p, int base, boolean pairs) {
+        if (!doubling) return base;
+        // eşli: a team clears the bar once; the partner of an opener only needs the base
+        if (partners && players[partner(p)].opened) return base;
+        int bar = base;
+        for (int q = 0; q < 4; q++) {
+            if (q == p || (partners && q == partner(p))) continue;
+            int v = pairs ? players[q].openPairs : players[q].openPoints;
+            if (v > 0) bar = Math.max(bar, v + 1);
+        }
+        return bar;
+    }
+
+    /** Did the human (and partner) win the game? */
+    public boolean humanWon() {
+        if (phase != Phase.GAME_OVER) return false;
+        if (partners) return classic() ? teamTotal(0) > teamTotal(1) : teamTotal(0) < teamTotal(1);
+        return ranking()[0] == 0;
+    }
 
     /** The discard this player may take: the top of the previous player's pile. */
     public Tile takeable(int p) {
@@ -200,9 +244,9 @@ public final class Game {
         h.add(t);
         if (!pl.opened) {
             Solver.Result r = Solver.solve(h, jokers, false, Solver.Goal.VALUE, t);
-            if (r.forcedUsed && r.value() >= OPEN_MIN) return null;
-            if (inAPair(h, t) && Solver.pairCount(h, jokers) >= OPEN_PAIRS) return null;
-            return "Bu taşı almak için onunla birlikte hemen açman gerekir (101 ya da 5 çift); elin yetmiyor.";
+            if (r.forcedUsed && r.value() >= pointsBar(p)) return null;
+            if (inAPair(h, t) && Solver.pairCount(h, jokers) >= pairsBar(p)) return null;
+            return "Bu taşı almak için onunla birlikte hemen açman gerekir (" + pointsBar(p) + " ya da " + pairsBar(p) + " çift); elin yetmiyor.";
         }
         if (fitsTable(t)) return null;
         if (pl.pairsOpened) {
@@ -344,10 +388,12 @@ public final class Game {
             ms.add(m);
             total += m.value();
         }
-        if (total < OPEN_MIN) return "Açmak için en az " + OPEN_MIN + " gerekli (şu an " + total + ").";
+        int need = pointsBar(p);
+        if (total < need) return "Açmak için en az " + need + " gerekli (şu an " + total + ").";
         place(p, groups, ms);
         pl.opened = true;
         pl.openTurn = turnCount;
+        pl.openPoints = total;
         emit(EvType.OPEN, p, null, pl.name + " " + total + " ile açtı");
         return null;
     }
@@ -357,7 +403,8 @@ public final class Game {
         if (e != null) return e;
         Player pl = players[p];
         if (pl.opened) return "Zaten açtın.";
-        if (groups.size() < OPEN_PAIRS) return "Çiftten açmak için en az " + OPEN_PAIRS + " çift gerekli (" + groups.size() + " var).";
+        int need = pairsBar(p);
+        if (groups.size() < need) return "Çiftten açmak için en az " + need + " çift gerekli (" + groups.size() + " var).";
         List<Meld> ms = new ArrayList<>();
         for (List<Tile> g : groups) {
             Meld m = Meld.build(g, jokers, false, p, true);
@@ -367,6 +414,7 @@ public final class Game {
         place(p, groups, ms);
         pl.opened = pl.pairsOpened = true;
         pl.openTurn = turnCount;
+        pl.openPairs = groups.size();
         emit(EvType.OPEN, p, null, pl.name + " " + groups.size() + " çiftle açtı");
         return null;
     }
@@ -476,7 +524,7 @@ public final class Game {
         keepOne(g, h.size());
         int v = 0;
         for (List<Tile> x : g) { Meld m = Meld.build(x, jokers, false, p, false); if (m != null) v += m.value(); }
-        return v >= OPEN_MIN ? g : null;
+        return v >= pointsBar(p) ? g : null;
     }
 
     /** Value of the best opening (for the hint text). */
@@ -497,7 +545,7 @@ public final class Game {
             // keep a tile to discard: drop a pair without the taken tile
             for (int i = g.size() - 1; i >= 0; i--) if (!g.get(i).contains(mustUse)) { g.remove(i); break; }
         }
-        return g.size() >= OPEN_PAIRS ? g : null;
+        return g.size() >= pairsBar(p) ? g : null;
     }
 
     /** After opening: sets/runs (pairs) the hand could still lay, leaving a tile to discard. */
@@ -553,6 +601,7 @@ public final class Game {
             Player pl = players[q];
             int d;
             if (q == p) d = inOne ? (okey ? -404 : -202) : -101 * mult;
+            else if (partners && q == partner(p)) d = 0; // eşli: the winner's partner writes nothing
             else if (inOne) d = okey ? 808 : 404;
             else if (!pl.opened) d = Math.min(202 * mult, 404);
             else {
@@ -564,7 +613,9 @@ public final class Game {
         }
         String how = inOne ? " elden bitti" : w.pairsOpened ? " çiftten bitti" : " eli bitirdi";
         r.title = w.name + how + (okey ? ", okey atarak! (x2)" : "!");
-        r.detail = "Açmayanlar " + Math.min(202 * mult, 404) + " ceza yer; açanlar elindeki taşların toplamını yer.";
+        r.detail = (inOne ? "Elden bitti: diğerleri " + (okey ? 808 : 404) + " ceza yer."
+                : "Açmayanlar " + Math.min(202 * mult, 404) + " ceza yer; açanlar elindeki taşların toplamını yer.")
+                + (partners ? " " + players[partner(p)].name + " (eşi) ceza yazmaz." : "");
         finishHand(r);
     }
 
@@ -607,12 +658,142 @@ public final class Game {
         emit(EvType.HAND_END, r.winner, null, r.title);
     }
 
-    /** Seats from best to worst (classic: most points; 101: fewest). */
+    /** Seats from best to worst (classic: most points; 101: fewest; eşli: the better team first). */
     public int[] ranking() {
         Integer[] s = {0, 1, 2, 3};
-        Arrays.sort(s, (a, b) -> classic() ? players[b].total - players[a].total : players[a].total - players[b].total);
+        Arrays.sort(s, (a, b) -> {
+            if (partners && team(a) != team(b)) {
+                int d = teamTotal(team(a)) - teamTotal(team(b));
+                return d != 0 ? d : team(a) - team(b);
+            }
+            return classic() ? players[b].total - players[a].total : players[a].total - players[b].total;
+        });
         int[] out = new int[4];
         for (int i = 0; i < 4; i++) out[i] = s[i];
         return out;
+    }
+
+    // ------------------------------------------------------------------ saving
+
+    private static final String SAVE_VERSION = "okey-save-1";
+
+    /** The whole game as text, so it can be picked up again after the app was closed. */
+    public String save() {
+        StringBuilder b = new StringBuilder(SAVE_VERSION).append('\n');
+        kv(b, "mode", mode.name());
+        kv(b, "partners", partners ? "1" : "0");
+        kv(b, "doubling", doubling ? "1" : "0");
+        kv(b, "hands", handsTotal);
+        kv(b, "start", startPoints);
+        kv(b, "handNo", handNo);
+        kv(b, "dealer", dealer);
+        kv(b, "turn", turn);
+        kv(b, "turnCount", turnCount);
+        kv(b, "phase", phase.name());
+        kv(b, "mustUse", mustUse == null ? -1 : mustUse.id);
+        kv(b, "indicator", indicator == null ? -1 : indicator.id);
+        kv(b, "stock", ids(stock));
+        for (int i = 0; i < 4; i++) kv(b, "d" + i, ids(discards[i]));
+        kv(b, "show", showDelta[0] + "," + showDelta[1] + "," + showDelta[2] + "," + showDelta[3]);
+        for (int i = 0; i < 4; i++) {
+            Player p = players[i];
+            StringBuilder r = new StringBuilder();
+            for (int k = 0; k < Player.SLOTS; k++) { if (k > 0) r.append(','); r.append(p.rack[k] == null ? -1 : p.rack[k].id); }
+            kv(b, "p" + i, enc(p.name) + "|" + p.total + "|" + (p.opened ? 1 : 0) + "|" + (p.pairsOpened ? 1 : 0) + "|" + p.openTurn
+                    + "|" + p.handPenalty + "|" + (p.showedIndicator ? 1 : 0) + "|" + (p.acted ? 1 : 0)
+                    + "|" + p.openPoints + "|" + p.openPairs + "|" + r);
+        }
+        for (Meld m : table)
+            kv(b, "m", m.kind + "|" + m.owner + "|" + m.color + "|" + m.start + "|" + m.end + "|" + m.num + "|" + ids(m.tiles));
+        return b.toString();
+    }
+
+    /** Reads what {@link #save} wrote; throws IllegalArgumentException when it cannot. */
+    public static Game load(String s, long seed) {
+        String[] lines = s.split("\n");
+        if (lines.length == 0 || !lines[0].equals(SAVE_VERSION)) throw new IllegalArgumentException("unknown save");
+        java.util.Map<String, String> v = new java.util.HashMap<>();
+        List<String> melds = new ArrayList<>();
+        for (int i = 1; i < lines.length; i++) {
+            int eq = lines[i].indexOf('=');
+            if (eq < 0) continue;
+            String k = lines[i].substring(0, eq), val = lines[i].substring(eq + 1);
+            if (k.equals("m")) melds.add(val); else v.put(k, val);
+        }
+        try {
+            List<Tile> all = Tile.fullSet(); // index == id
+            String[][] ps = new String[4][];
+            String[] names = new String[4];
+            for (int i = 0; i < 4; i++) {
+                ps[i] = v.get("p" + i).split("\\|", -1);
+                names[i] = dec(ps[i][0]);
+            }
+            Game g = new Game(Mode.valueOf(v.get("mode")), names, Integer.parseInt(v.get("hands")), Integer.parseInt(v.get("start")),
+                    seed, "1".equals(v.get("partners")), "1".equals(v.get("doubling")));
+            g.handNo = Integer.parseInt(v.get("handNo"));
+            g.dealer = Integer.parseInt(v.get("dealer"));
+            g.turn = Integer.parseInt(v.get("turn"));
+            g.turnCount = Integer.parseInt(v.get("turnCount"));
+            g.phase = Phase.valueOf(v.get("phase"));
+            int mu = Integer.parseInt(v.get("mustUse"));
+            g.mustUse = mu < 0 ? null : all.get(mu);
+            int ind = Integer.parseInt(v.get("indicator"));
+            if (ind >= 0) { g.indicator = all.get(ind); g.jokers = new Jokers(g.indicator); }
+            g.stock.addAll(tiles(v.get("stock"), all));
+            for (int i = 0; i < 4; i++) g.discards[i].addAll(tiles(v.get("d" + i), all));
+            String[] sd = v.get("show").split(",");
+            for (int i = 0; i < 4; i++) g.showDelta[i] = Integer.parseInt(sd[i]);
+            for (int i = 0; i < 4; i++) {
+                Player p = g.players[i];
+                String[] f = ps[i];
+                p.total = Integer.parseInt(f[1]);
+                p.opened = f[2].equals("1");
+                p.pairsOpened = f[3].equals("1");
+                p.openTurn = Integer.parseInt(f[4]);
+                p.handPenalty = Integer.parseInt(f[5]);
+                p.showedIndicator = f[6].equals("1");
+                p.acted = f[7].equals("1");
+                p.openPoints = Integer.parseInt(f[8]);
+                p.openPairs = Integer.parseInt(f[9]);
+                String[] r = f[10].split(",");
+                if (r.length != Player.SLOTS) throw new IllegalArgumentException("bad rack");
+                for (int k = 0; k < Player.SLOTS; k++) {
+                    int id = Integer.parseInt(r[k]);
+                    p.rack[k] = id < 0 ? null : all.get(id);
+                }
+            }
+            for (String m : melds) {
+                String[] f = m.split("\\|", -1);
+                g.table.add(Meld.restore(Integer.parseInt(f[0]), Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3]),
+                        Integer.parseInt(f[4]), Integer.parseInt(f[5]), tiles(f[6], all), g.jokers));
+            }
+            if ((g.phase == Phase.DRAW || g.phase == Phase.PLAY) && g.jokers == null) throw new IllegalArgumentException("no indicator");
+            return g;
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("bad save: " + e, e);
+        }
+    }
+
+    private static void kv(StringBuilder b, String k, Object v) { b.append(k).append('=').append(v).append('\n'); }
+
+    private static String ids(List<Tile> l) {
+        StringBuilder b = new StringBuilder();
+        for (Tile t : l) { if (b.length() > 0) b.append(','); b.append(t.id); }
+        return b.toString();
+    }
+
+    private static List<Tile> tiles(String s, List<Tile> all) {
+        List<Tile> out = new ArrayList<>();
+        if (s == null || s.isEmpty()) return out;
+        for (String x : s.split(",")) out.add(all.get(Integer.parseInt(x)));
+        return out;
+    }
+
+    private static String enc(String s) {
+        try { return java.net.URLEncoder.encode(s, "UTF-8"); } catch (java.io.UnsupportedEncodingException e) { throw new IllegalStateException(e); }
+    }
+
+    private static String dec(String s) {
+        try { return java.net.URLDecoder.decode(s, "UTF-8"); } catch (java.io.UnsupportedEncodingException e) { throw new IllegalStateException(e); }
     }
 }

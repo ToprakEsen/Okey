@@ -51,6 +51,24 @@
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+### Eşli 101
+- Karşındaki bot **eşin**; cezalar takım toplamı olarak yazılır
+- Biri elini bitirince eşi o el **ceza yazmaz**
+- Eşinin açması seni korumaz: açamayan yine 202 yer
+
+</td>
+<td width="50%" valign="top">
+
+### Katlamalı 101 (ayarlardan)
+- Her açış öncekini **geçmeli**: biri 120 ile açtıysa sonraki en az 121
+- Çiftler ayrı sayılır: 6 çiftten sonra en az 7 çift
+- Eşlide takım sınırı bir kez geçer; eşin açtıysa sana 101 yeter
+
+</td>
+</tr>
 </table>
 
 <p align="center">
@@ -64,7 +82,8 @@
 |---|---|
 | 🎯 **İki sıralı ıstaka** | Taşları sürükle-bırakla diz; bir taşa iki kez dokunmak onu atar |
 | 🧩 **Seri Diz / Çift Diz** | Perleri ya da çiftleri tek dokunuşla yan yana dizer (101'de açılışta en çok puanı getirecek perleri öne alır) |
-| 💡 **İpuçları** | "Aç (133)" düğmesi açılış puanını, "Bitir" elin bittiğini gösterir |
+| 💡 **İpucu** | Ne yapman gerektiğini söyler: soldakini al ya da desteden çek, aç, işle, hangi taşı atacağın (taşı da seçer). "Aç (133)" düğmesi açılış puanını gösterir |
+| 💾 **Kaldığın yerden devam** | Oyundan çıkınca ya da telefon uygulamayı kapatınca oyun kaydedilir; menüde **Devam Et** ile sürer |
 | ➕ **İşlek taş işareti** | 101'de yerdeki bir pere eklenebilen taşların köşesinde yeşil **+** çıkar (atarsan 101 ceza, bilmen iyi olur) |
 | ⚡ **Hızlı İşle** | Açtıktan sonra tek dokunuşla işlenebilen bütün taşları perlere ekler (okeyler elde kalır) |
 | 🤖 **Üç seviye rakip** | Kolay, Orta, Zor: botlar elini her hamlede baştan değerlendirir |
@@ -130,13 +149,14 @@ app/src/main/java/io/github/toprakesen/okey/
 .\gradlew.bat testReleaseUnitTest
 ```
 
-Çözücü testlerine ek olarak her moddan **300 bot-bot oyunu** oynatır ve her hamleden sonra 106 taşın her birinin
-tek bir yerde durduğunu, botların takılmadığını ve yerdeki her perin geçerli olduğunu denetler.
+Çözücü testlerine ek olarak her moddan (klasik, 101, eşli, katlamalı) **yüzlerce bot-bot oyunu** oynatır ve her hamleden
+sonra 106 taşın her birinin tek bir yerde durduğunu, botların takılmadığını ve yerdeki her perin geçerli olduğunu denetler.
+Oyunlar arada kaydedilip yeniden açılır ve kayıttan açılan kopyayla sürdürülür.
 
 Emülatörde hızlı deneme (botlar senin yerine de oynar):
 
 ```powershell
-adb shell am start -n io.github.toprakesen.okey/.MainActivity --es demo 101   # ya da classic; 101el: sen açınca kontrol sana geçer
+adb shell am start -n io.github.toprakesen.okey/.MainActivity --es demo 101   # ya da classic, 101esli; 101el / 101esliel: sen açınca kontrol sana geçer
 ```
 
 ## Kurallar hakkında

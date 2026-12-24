@@ -138,6 +138,15 @@ public final class Meld {
         return 0;
     }
 
+    /** Rebuilds a meld exactly as it was saved (see Game.save). */
+    static Meld restore(int kind, int owner, int color, int start, int end, int num, List<Tile> tiles, Jokers j) {
+        Meld m = new Meld(kind, owner);
+        m.color = color; m.start = start; m.end = end; m.num = num;
+        m.tiles.addAll(tiles);
+        if (kind == SET) for (Tile t : tiles) if (!j.isWild(t)) m.setColors[j.c(t)] = true;
+        return m;
+    }
+
     /** Adds the tile (canAdd must be non-zero). */
     public void add(Tile t, Jokers j) {
         int side = canAdd(t, j);

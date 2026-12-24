@@ -71,7 +71,7 @@ public final class Bot {
         if (!pl.opened) {
             List<List<Tile>> open = g.bestOpening(p);
             List<List<Tile>> pairs = g.bestPairs(p);
-            boolean pairsFirst = pairs != null && (open == null) && (pairs.size() >= 6 || g.stock.size() < 14 || g.mustUse != null);
+            boolean pairsFirst = pairs != null && (open == null) && (pairs.size() >= g.pairsBar(p) + 1 || g.stock.size() < 14 || g.mustUse != null);
             if (open != null && g.open(p, open) == null) { /* opened */ }
             else if (pairsFirst) g.openPairs(p, pairs);
             if (g.mustUse != null) {
@@ -96,6 +96,22 @@ public final class Bot {
         List<Tile> h = pl.hand();
         if (h.size() == 1) { g.discard(p, h.get(0)); return; }
         g.discard(p, chooseDiscard(g, h, true));
+    }
+
+    // ------------------------------------------------------------------ hints for the human
+
+    /** Would this bot take the discard now (instead of drawing from the pile)? */
+    public boolean suggestTake(Game g, int p) {
+        Tile d = g.takeable(p);
+        return g.turn == p && g.phase == Game.Phase.DRAW && d != null && wantsDiscard(g, g.players[p], d);
+    }
+
+    /** The tile this bot would discard from this player's hand now. */
+    public Tile suggestDiscard(Game g, int p) {
+        List<Tile> h = g.players[p].hand();
+        if (h.isEmpty()) return null;
+        if (h.size() == 1) return h.get(0);
+        return chooseDiscard(g, h, !g.classic());
     }
 
     // ------------------------------------------------------------------ evaluation
