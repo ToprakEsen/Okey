@@ -45,7 +45,7 @@ final class TileArt {
 
     TileArt() { ring.setStyle(Paint.Style.STROKE); }
 
-    /** A face-up tile. glow: gold rim (okey); selected: turquoise rim. */
+    /** A face-up tile. glow: gold rim (okey); selected: blue rim. */
     void face(Canvas c, RectF r, Tile t, Jokers j, boolean glow, boolean selected, float alpha) {
         if (t.fake) faceOf(c, r, -1, 0, glow, selected, alpha);
         else faceOf(c, r, t.color, t.num, glow, selected, alpha);
@@ -62,12 +62,21 @@ final class TileArt {
             r2.set(r.left + w * 0.035f, r.top + w * 0.035f, r.right - w * 0.035f, r.bottom - depth - w * 0.02f);
             c.drawRoundRect(r2, rad, rad, ring);
         }
-        if (selected) {
-            ring.setColor(0xFF3FD0B0);
-            ring.setAlpha(a);
-            ring.setStrokeWidth(w * 0.09f);
-            c.drawRoundRect(r, rad, rad, ring);
-        }
+        if (selected) selectRing(c, r, a);
+    }
+
+    private void selectRing(Canvas c, RectF r, int alpha) {
+        float w = r.width();
+        ring.setColor(0xFF3FD0F0);
+        ring.setAlpha(alpha);
+        ring.setStrokeWidth(w * 0.09f);
+        c.drawRoundRect(r, w * 0.15f, w * 0.15f, ring);
+    }
+
+    /** The okey turned over on the rack. */
+    void turned(Canvas c, RectF r, boolean selected) {
+        back(c, r, 1f);
+        if (selected) selectRing(c, r, 255);
     }
 
     /** A tile with any short text instead of a number (menu logo). */
@@ -215,21 +224,37 @@ final class TileArt {
         star.close();
         return star;
     }
-    /** Green "+" badge on the top-right corner: this tile can be added to a meld on the table (işlek). */
-    void islekBadge(Canvas c, RectF r) {
-        float rad = r.width() * 0.2f;
-        float cx = r.right - rad * 0.55f, cy = r.top + rad * 0.55f;
-        dot.setColor(0xFF0B2E2A);
+    /** Fits a meld on the table (işlek): a glowing green rim and a small tab with an arrow towards the table. */
+    void islekMark(Canvas c, RectF r, float pulse) {
+        float w = r.width(), rad = w * 0.15f;
+        ring.setColor(0xFF4FD37A);
+        for (int i = 3; i >= 1; i--) {
+            ring.setAlpha((int) ((26 + 26 * pulse) * (4 - i) / 2f));
+            ring.setStrokeWidth(w * 0.05f * i);
+            float o = w * 0.02f * i;
+            r2.set(r.left - o, r.top - o, r.right + o, r.bottom + o);
+            c.drawRoundRect(r2, rad + o, rad + o, ring);
+        }
+        ring.setAlpha(255);
+        ring.setStrokeWidth(w * 0.045f);
+        r2.set(r.left + w * 0.01f, r.top + w * 0.01f, r.right - w * 0.01f, r.bottom - w * 0.01f);
+        c.drawRoundRect(r2, rad, rad, ring);
+        // the tab sits on the top edge
+        float tw = w * 0.21f, th = w * 0.115f, cx = r.centerX(), cy = r.top + w * 0.01f;
+        dot.setColor(0xFF1E8A48);
         dot.setAlpha(255);
-        c.drawCircle(cx, cy, rad * 1.16f, dot);
-        dot.setColor(0xFF3FB27F);
-        c.drawCircle(cx, cy, rad, dot);
-        float arm = rad * 0.55f, th = rad * 0.24f;
-        dot.setColor(0xFFFFFFFF);
-        c.drawRect(cx - arm, cy - th / 2, cx + arm, cy + th / 2, dot);
-        c.drawRect(cx - th / 2, cy - arm, cx + th / 2, cy + arm, dot);
+        r2.set(cx - tw, cy - th, cx + tw, cy + th);
+        c.drawRoundRect(r2, th, th, dot);
+        ring.setStrokeWidth(w * 0.025f);
+        c.drawRoundRect(r2, th, th, ring);
+        ring.setColor(0xFFFFFFFF);
+        ring.setStrokeWidth(w * 0.042f);
+        ring.setStrokeCap(Paint.Cap.ROUND);
+        float a = th * 0.62f;
+        c.drawLine(cx - a, cy + a * 0.5f, cx, cy - a * 0.5f, ring);
+        c.drawLine(cx, cy - a * 0.5f, cx + a, cy + a * 0.5f, ring);
+        ring.setStrokeCap(Paint.Cap.BUTT);
     }
-
     static int seatColor(int seat) {
         switch (seat) {
             case 0: return 0xFFE8B04B;

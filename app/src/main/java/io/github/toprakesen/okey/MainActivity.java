@@ -9,24 +9,26 @@ import android.graphics.Color;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.inputmethod.EditorInfo;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TableLayout;
@@ -41,6 +43,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 import io.github.toprakesen.okey.game.Game;
 import io.github.toprakesen.okey.game.Jokers;
@@ -60,7 +64,7 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private Game game;
     private GameView gameView;
-    private boolean demo;
+    private boolean demo, inSettings;
     private Records records;
     private AlertDialog handDialog;
 
@@ -147,141 +151,142 @@ public final class MainActivity extends Activity implements GameView.Host {
         saveGame();
         if (gameView != null) { gameView.stop(); gameView = null; }
         game = null;
+        inSettings = false;
         setBackHandler(false);
 
         FrameLayout root = new FrameLayout(this);
-        GradientDrawable felt = new GradientDrawable();
-        felt.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        felt.setColors(Themes.felt(prefs.theme()));
-        felt.setGradientRadius(Math.max(getResources().getDisplayMetrics().widthPixels, getResources().getDisplayMetrics().heightPixels) * 0.7f);
-        root.setBackground(felt);
+        root.addView(new MenuArt.Backdrop(this, prefs.theme()), match());
 
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(px(28), px(14), px(28), px(6));
 
-        LogoView logo = new LogoView(this);
-        col.addView(logo, new LinearLayout.LayoutParams(px(300), px(96)));
+        LinearLayout main = new LinearLayout(this);
+        main.setGravity(Gravity.CENTER_VERTICAL);
+        page.addView(main, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        TextView sub = new TextView(this);
-        sub.setText("Klasik okey ve 101 · üç rakibe karşı, internetsiz");
-        sub.setTextColor(0xB3FFFFFF);
-        sub.setTextSize(14);
-        sub.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = px(6);
-        slp.bottomMargin = px(18);
-        col.addView(sub, slp);
-
+        // left: logo, and the unfinished game if there is one
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setGravity(Gravity.CENTER_HORIZONTAL);
         String saved = prefs.savedGame();
-        int nBig = saved != null ? 4 : 3;
-        float screenDp = getResources().getDisplayMetrics().widthPixels / dp;
-        int bigW = (int) Math.min(230, (screenDp - 32) / nBig - 12);
-        LinearLayout big = new LinearLayout(this);
-        big.setGravity(Gravity.CENTER);
-        if (saved != null) big.addView(button("Devam Et", prefs.savedSummary(), true, v -> resumeGame()), bigLp(bigW));
-        big.addView(button("Klasik Okey", "14 taş · gösterge", true, v -> askNewGame(Game.Mode.CLASSIC, false)), bigLp(bigW));
-        big.addView(button("101 Okey", "21 taş · 101 ile aç", true, v -> askNewGame(Game.Mode.YUZBIR, false)), bigLp(bigW));
-        big.addView(button("Eşli 101", "karşındaki bot eşin", true, v -> askNewGame(Game.Mode.YUZBIR, true)), bigLp(bigW));
-        col.addView(big);
+        left.addView(new MenuArt.LogoView(this), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(saved != null ? 118 : 140)));
+        TextView sub = label("Üç rakibe karşı, internetsiz ve reklamsız", 13, 0xB3FFFFFF);
+        sub.setPadding(0, px(10), 0, 0);
+        left.addView(sub);
+        if (saved != null) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(58));
+            lp.setMargins(px(12), px(14), px(12), 0);
+            left.addView(resumeButton(), lp);
+        }
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        llp.rightMargin = px(18);
+        main.addView(left, llp);
+
+        // right: one card per game
+        LinearLayout cards = new LinearLayout(this);
+        cards.addView(card(0, "Klasik Okey", "14 taş · gösterge", 0xFFB9792A, 0xFF7A4413, v -> askNewGame(Game.Mode.CLASSIC, false)), cardLp());
+        cards.addView(card(1, "101 Okey", "101 ile aç · işle", 0xFF2C7F96, 0xFF134558, v -> askNewGame(Game.Mode.YUZBIR, false)), cardLp());
+        cards.addView(card(2, "Eşli 101", "karşındaki bot eşin", 0xFF8A5AA8, 0xFF4A2A66, v -> askNewGame(Game.Mode.YUZBIR, true)), cardLp());
+        main.addView(cards, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.65f));
 
         LinearLayout small = new LinearLayout(this);
         small.setGravity(Gravity.CENTER);
-        small.addView(button("Ayarlar", null, false, v -> showSettings()), smallLp());
-        small.addView(button("Kurallar", null, false, v -> showRules()), smallLp());
-        small.addView(button("İstatistik", null, false, v -> showStats()), smallLp());
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sl.topMargin = px(12);
-        col.addView(small, sl);
+        small.addView(chip("Ayarlar", v -> showSettings()), smallLp());
+        small.addView(chip("Kurallar", v -> showRules()), smallLp());
+        small.addView(chip("İstatistik", v -> showStats()), smallLp());
+        page.addView(small);
 
-        footer = new TextView(this);
-        footer.setTextColor(0x99FFFFFF);
-        footer.setTextSize(12);
-        footer.setGravity(Gravity.CENTER);
-        footer.setPadding(px(12), px(10), px(12), px(4));
+        footer = label("", 12, 0x99FFFFFF);
+        footer.setPadding(px(12), px(8), px(12), px(6));
         footer.setOnClickListener(v -> maybeCheckUpdate(true));
         setFooter(downloadedVersion != null ? "Yeni sürüm " + downloadedVersion + " hazır · kurmak için dokun" : "Güncellemeleri denetlemek için dokun");
         if (downloadedUpdate != null) footer.setOnClickListener(v -> installUpdate());
-        col.addView(footer);
+        page.addView(footer);
 
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
-        FrameLayout inner = new FrameLayout(this);
-        inner.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        sv.addView(inner, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        root.addView(sv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        sv.addView(page, match());
+        root.addView(sv, match());
         setContentView(root);
         installUpdateIfReady();
     }
 
-    private LinearLayout.LayoutParams bigLp(int widthDp) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(widthDp), px(72));
-        lp.setMargins(px(6), 0, px(6), 0);
+    private static FrameLayout.LayoutParams match() {
+        return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    private LinearLayout.LayoutParams cardLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(202), 1);
+        lp.setMargins(px(6), px(6), px(6), px(10));
         return lp;
     }
 
     private LinearLayout.LayoutParams smallLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(140), px(46));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(132), px(42));
         lp.setMargins(px(6), 0, px(6), 0);
         return lp;
     }
 
-    private View button(String title, String subtitle, boolean primary, View.OnClickListener l) {
+    private TextView label(String s, float size, int color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setGravity(Gravity.CENTER);
+        return t;
+    }
+
+    private TextView title(String s, float size, int color) {
+        TextView t = label(s, size, color);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return t;
+    }
+
+    /** Rounded background with a ripple; stroke 0 = no border. */
+    private RippleDrawable surface(int top, int bottom, float radius, int stroke) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
+        g.setCornerRadius(px(radius));
+        if (stroke != 0) g.setStroke(px(1), stroke);
+        return new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), g, null);
+    }
+
+    private void onTap(View v, View.OnClickListener l) {
+        v.setOnClickListener(x -> { sounds.clack(); l.onClick(x); });
+    }
+
+    /** A game mode: picture, name, one line about it. */
+    private View card(int art, String name, String about, int top, int bottom, View.OnClickListener l) {
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
-        b.setGravity(Gravity.CENTER);
-        GradientDrawable shape = new GradientDrawable();
-        shape.setCornerRadius(px(primary ? 18 : 23));
-        if (primary) {
-            shape.setColors(new int[]{0xFFF0C063, 0xFFD99A33});
-            shape.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
-        } else {
-            shape.setColor(0x2EFFFFFF);
-            shape.setStroke(px(1), 0x40FFFFFF);
-        }
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(primary ? 0x40FFFFFF : 0x33FFFFFF), shape, null));
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTextSize(primary ? 20 : 15);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        t.setTextColor(primary ? 0xFF1C1408 : 0xFFFFFFFF);
-        t.setGravity(Gravity.CENTER);
-        b.addView(t);
-        if (subtitle != null) {
-            TextView s = new TextView(this);
-            s.setGravity(Gravity.CENTER);
-            s.setText(subtitle);
-            s.setTextSize(12);
-            s.setTextColor(primary ? 0xB31C1408 : 0x99FFFFFF);
-            b.addView(s);
-        }
-        b.setOnClickListener(v -> { sounds.clack(); l.onClick(v); });
+        b.setBackground(surface(top, bottom, 20, 0x40FFFFFF));
+        b.setElevation(px(6));
+        b.setPadding(px(8), px(6), px(8), px(16));
+        b.addView(new MenuArt.CardArt(this, art), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        b.addView(title(name, 18, 0xFFFFFFFF), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        b.addView(label(about, 12, 0xCCFFFFFF), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        onTap(b, l);
         return b;
     }
 
-    /** Four tiles spelling OKEY. */
-    private static final class LogoView extends View {
-        private final TileArt art = new TileArt();
-        private final RectF r = new RectF();
-
-        LogoView(Context c) { super(c); }
-
-        @Override protected void onDraw(Canvas c) {
-            float h = getHeight() * 0.92f, w = h / 1.36f, gap = w * 0.16f;
-            float total = w * 4 + gap * 3, x = (getWidth() - total) / 2;
-            String[] letters = {"O", "K", "E", "Y"};
-            float[] tilt = {-6, 3, -3, 6};
-            for (int i = 0; i < 4; i++) {
-                c.save();
-                c.rotate(tilt[i], x + w / 2, h / 2);
-                r.set(x, getHeight() * 0.02f, x + w, getHeight() * 0.02f + h);
-                art.faceText(c, r, i, letters[i]);
-                c.restore();
-                x += w + gap;
-            }
-        }
+    private View resumeButton() {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(surface(0xFFF6CF7C, 0xFFD99A33, 29, 0x66FFFFFF));
+        b.setElevation(px(5));
+        b.addView(title("Devam Et", 18, 0xFF1C1408));
+        b.addView(label(prefs.savedSummary(), 12, 0xB31C1408));
+        onTap(b, v -> resumeGame());
+        return b;
     }
 
+    private View chip(String name, View.OnClickListener l) {
+        TextView t = title(name, 15, 0xFFFFFFFF);
+        t.setBackground(surface(0x33FFFFFF, 0x1FFFFFFF, 21, 0x40FFFFFF));
+        onTap(t, l);
+        return t;
+    }
     // ------------------------------------------------------------------ game
 
     /** A new game from the menu; asks first when it would throw away the saved one. */
@@ -328,7 +333,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         OnBackInvokedDispatcher d = getOnBackInvokedDispatcher();
         if (backCallback != null) { d.unregisterOnBackInvokedCallback((OnBackInvokedCallback) backCallback); backCallback = null; }
         if (inGame) {
-            OnBackInvokedCallback cb = this::onMenu;
+            OnBackInvokedCallback cb = this::goBack;
             d.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
             backCallback = cb;
         }
@@ -336,20 +341,34 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
-        if (game != null) onMenu();
+        if (game != null || inSettings) goBack();
         else super.onBackPressed();
+    }
+
+    private void goBack() {
+        if (inSettings) showMenu();
+        else onMenu();
     }
 
     private AlertDialog.Builder dialog() { return new AlertDialog.Builder(this, R.style.Theme_Okey_Dialog); }
 
     private AlertDialog showDialog(AlertDialog.Builder b) {
         AlertDialog d = b.create();
+        if (d.getWindow() != null) {
+            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF2B3536, 0xFF1D2526});
+            g.setCornerRadius(px(20));
+            g.setStroke(px(1), 0x26FFFFFF);
+            d.getWindow().setBackgroundDrawable(new InsetDrawable(g, px(16)));
+        }
         d.setOnShowListener(x -> {
             if (d.getWindow() != null) {
                 d.getWindow().getDecorView().setSystemUiVisibility(getWindow().getDecorView().getSystemUiVisibility());
             }
         });
         d.show();
+        // capitals would turn "Sonraki" into "SONRAKI" on phones that are not in Turkish
+        for (int w : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL})
+            if (d.getButton(w) != null) d.getButton(w).setAllCaps(false);
         return d;
     }
 
@@ -514,75 +533,123 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     // ------------------------------------------------------------------ settings, rules, stats
 
+    /** A page of its own; every change is kept at once. */
     private void showSettings() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(px(22), px(8), px(22), px(8));
+        inSettings = true;
+        setBackHandler(true);
+        FrameLayout root = new FrameLayout(this);
+        MenuArt.Backdrop back = new MenuArt.Backdrop(this, prefs.theme());
+        root.addView(back, match());
 
-        box.addView(caption("Adın"));
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(px(28), px(14), px(28), 0);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView arrow = title("‹  Geri", 15, 0xFFFFFFFF);
+        arrow.setBackground(surface(0x33FFFFFF, 0x1FFFFFFF, 20, 0x40FFFFFF));
+        onTap(arrow, v -> showMenu());
+        head.addView(arrow, new LinearLayout.LayoutParams(px(96), px(40)));
+        TextView t = title("Ayarlar", 22, 0xFFFFFFFF);
+        t.setPadding(px(18), 0, 0, 0);
+        head.addView(t);
+        page.addView(head);
+
+        LinearLayout cols = new LinearLayout(this);
+        cols.setPadding(0, px(6), 0, px(20));
+        LinearLayout a = column(cols), b = column(cols);
+
+        LinearLayout you = section(a, "OYUNCU");
+        you.addView(caption("Adın"));
         EditText name = new EditText(this);
         name.setText(prefs.name());
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        name.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         name.setTextColor(Color.WHITE);
+        name.setTextSize(16);
         name.setSingleLine(true);
-        box.addView(name);
+        name.setPadding(px(14), px(9), px(14), px(9));
+        name.setBackground(surface(0x33000000, 0x33000000, 12, 0x26FFFFFF));
+        name.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int s, int n, int f) { }
+            @Override public void onTextChanged(CharSequence c, int s, int n, int f) { }
+            @Override public void afterTextChanged(Editable e) { prefs.name(e.toString()); }
+        });
+        you.addView(name);
+        you.addView(caption("Rakiplerin seviyesi"));
+        you.addView(segments(new String[]{"Kolay", "Orta", "Zor"}, prefs.level(), prefs::level));
 
-        box.addView(caption("Rakiplerin seviyesi"));
-        RadioGroup level = radios(new String[]{"Kolay", "Orta", "Zor"}, prefs.level());
-        box.addView(level);
+        LinearLayout play = section(a, "OYUN");
+        int[] hands = {1, 3, 5, 7, 9}, pts = {10, 20, 30}, secs = {0, 15, 30, 60};
+        play.addView(caption("101 kaç el sürsün"));
+        play.addView(segments(new String[]{"1", "3", "5", "7", "9"}, indexOf(hands, prefs.hands101()), i -> prefs.hands101(hands[i])));
+        play.addView(caption("Klasikte başlangıç puanı"));
+        play.addView(segments(new String[]{"10", "20", "30"}, indexOf(pts, prefs.startPoints()), i -> prefs.startPoints(pts[i])));
+        play.addView(caption("Hamle süresi"));
+        play.addView(segments(new String[]{"Sınırsız", "15 sn", "30 sn", "60 sn"}, indexOf(secs, prefs.turnSeconds()), i -> prefs.turnSeconds(secs[i])));
+        play.addView(toggle("Katlamalı 101", "Her açış bir öncekini geçmeli", prefs.doubling(), prefs::doubling));
 
-        box.addView(caption("101: oyun kaç el sürsün"));
-        int[] handsOpts = {1, 3, 5, 7, 9};
-        RadioGroup hands = radios(new String[]{"1", "3", "5", "7", "9"}, indexOf(handsOpts, prefs.hands101()));
-        box.addView(hands);
+        LinearLayout look = section(b, "GÖRÜNÜM");
+        MenuArt.Preview preview = new MenuArt.Preview(this, prefs.theme(), prefs.bigTiles());
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(84));
+        plp.topMargin = px(10);
+        look.addView(preview, plp);
+        look.addView(caption("Masa rengi"));
+        look.addView(segments(Themes.NAMES, prefs.theme(), i -> {
+            prefs.theme(i);
+            preview.theme = i;
+            preview.invalidate();
+            back.theme(i);
+        }));
+        look.addView(toggle("Büyük rakamlı taşlar", "Uzaktan daha kolay okunur", prefs.bigTiles(), on -> {
+            prefs.bigTiles(on);
+            preview.art.big = on;
+            preview.invalidate();
+        }));
+        look.addView(toggle("Okeyi ters tut", "Istakandaki okey yüzü kapalı durur", prefs.okeyDown(), prefs::okeyDown));
 
-        box.addView(caption("Klasik: başlangıç puanı"));
-        int[] ptsOpts = {10, 20, 30};
-        RadioGroup pts = radios(new String[]{"10", "20", "30"}, indexOf(ptsOpts, prefs.startPoints()));
-        box.addView(pts);
-
-        Switch doubling = toggle("101: katlamalı (her açış öncekini geçmeli)", prefs.doubling());
-        box.addView(doubling);
-
-        box.addView(caption("Hamle süresi"));
-        int[] secOpts = {0, 15, 30, 60};
-        RadioGroup secs = radios(new String[]{"Sınırsız", "15 sn", "30 sn", "60 sn"}, indexOf(secOpts, prefs.turnSeconds()));
-        box.addView(secs);
-
-        box.addView(caption("Masa rengi"));
-        RadioGroup theme = radios(Themes.NAMES, prefs.theme());
-        box.addView(theme);
-        Switch big = toggle("Büyük rakamlı taşlar", prefs.bigTiles());
-        box.addView(big);
-        Switch chatter = toggle("Rakipler konuşsun", prefs.chatter());
-        box.addView(chatter);
-
-        Switch sound = toggle("Ses", prefs.sound());
-        Switch vib = toggle("Titreşim", prefs.haptics());
-        Switch upd = toggle("Güncellemeleri otomatik indir ve kur", prefs.autoUpdate());
-        box.addView(sound);
-        box.addView(vib);
-        box.addView(upd);
+        LinearLayout more = section(b, "SES VE DİĞER");
+        more.addView(toggle("Ses", null, prefs.sound(), on -> { prefs.sound(on); sounds.enabled = on; }));
+        more.addView(toggle("Titreşim", null, prefs.haptics(), prefs::haptics));
+        more.addView(toggle("Rakipler konuşsun", null, prefs.chatter(), prefs::chatter));
+        more.addView(toggle("Otomatik güncelleme", "Yeni sürümü kendisi indirir ve kurar", prefs.autoUpdate(), prefs::autoUpdate));
 
         ScrollView sv = new ScrollView(this);
-        sv.addView(box);
-        showDialog(dialog().setTitle("Ayarlar").setView(sv).setNegativeButton("Vazgeç", null)
-                .setPositiveButton("Kaydet", (d, w) -> {
-                    prefs.name(name.getText().toString());
-                    prefs.level(checked(level));
-                    prefs.hands101(handsOpts[Math.max(0, checked(hands))]);
-                    prefs.startPoints(ptsOpts[Math.max(0, checked(pts))]);
-                    prefs.doubling(doubling.isChecked());
-                    prefs.turnSeconds(secOpts[Math.max(0, checked(secs))]);
-                    prefs.theme(checked(theme));
-                    prefs.bigTiles(big.isChecked());
-                    prefs.chatter(chatter.isChecked());
-                    prefs.sound(sound.isChecked());
-                    prefs.haptics(vib.isChecked());
-                    prefs.autoUpdate(upd.isChecked());
-                    sounds.enabled = sound.isChecked();
-                    if (game == null) showMenu(); // the new table colour
-                }));
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(cols);
+        page.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        root.addView(page, match());
+        root.setFocusableInTouchMode(true); // so the name field does not open the keyboard by itself
+        setContentView(root);
+        root.requestFocus();
+    }
+
+    private LinearLayout column(LinearLayout parent) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        if (parent.getChildCount() > 0) lp.leftMargin = px(14);
+        parent.addView(c, lp);
+        return c;
+    }
+
+    private LinearLayout section(LinearLayout parent, String name) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(px(18), px(14), px(18), px(16));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0x59000000);
+        g.setCornerRadius(px(18));
+        g.setStroke(px(1), 0x1FFFFFFF);
+        c.setBackground(g);
+        TextView t = title(name, 12, 0xFFE8B04B);
+        t.setGravity(Gravity.START);
+        t.setLetterSpacing(0.12f);
+        c.addView(t);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = px(12);
+        parent.addView(c, lp);
+        return c;
     }
 
     private static int indexOf(int[] a, int v) {
@@ -593,43 +660,62 @@ public final class MainActivity extends Activity implements GameView.Host {
     private TextView caption(String s) {
         TextView t = new TextView(this);
         t.setText(s);
-        t.setTextColor(0x99FFFFFF);
-        t.setTextSize(12);
-        t.setPadding(0, px(14), 0, px(2));
+        t.setTextColor(0xB3FFFFFF);
+        t.setTextSize(13);
+        t.setPadding(0, px(14), 0, px(6));
         return t;
     }
 
-    private RadioGroup radios(String[] labels, int sel) {
-        RadioGroup g = new RadioGroup(this);
-        g.setOrientation(RadioGroup.HORIZONTAL);
-        for (int i = 0; i < labels.length; i++) {
-            RadioButton b = new RadioButton(this);
-            b.setText(labels[i]);
-            b.setId(View.generateViewId());
-            b.setTag(i);
-            b.setTextColor(Color.WHITE);
-            b.setPadding(0, 0, px(12), 0);
-            g.addView(b);
-            if (i == sel) b.setChecked(true);
+    /** One choice out of a few, side by side. */
+    private View segments(String[] names, int sel, IntConsumer onPick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(px(3), px(3), px(3), px(3));
+        row.setBackground(surface(0x4D000000, 0x4D000000, 13, 0x1FFFFFFF));
+        TextView[] all = new TextView[names.length];
+        for (int i = 0; i < names.length; i++) {
+            TextView t = title(names[i], 14, 0);
+            all[i] = t;
+            row.addView(t, new LinearLayout.LayoutParams(0, px(40), 1));
+            final int k = i;
+            onTap(t, v -> { pick(all, k); onPick.accept(k); });
         }
-        return g;
+        pick(all, sel);
+        return row;
     }
 
-    private static int checked(RadioGroup g) {
-        View v = g.findViewById(g.getCheckedRadioButtonId());
-        return v == null ? 0 : (Integer) v.getTag();
+    private void pick(TextView[] all, int sel) {
+        for (int i = 0; i < all.length; i++) {
+            boolean on = i == sel;
+            all[i].setSelected(on);
+            all[i].setTextColor(on ? 0xFF1C1408 : 0xCCFFFFFF);
+            all[i].setBackground(on ? surface(0xFFF4C872, 0xFFDDA03C, 10, 0) : surface(0, 0, 10, 0));
+        }
     }
 
-    private Switch toggle(String label, boolean on) {
+    private View toggle(String name, String about, boolean on, Consumer<Boolean> onChange) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, px(10), 0, 0);
+        row.setMinimumHeight(px(48));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView n = label(name, 15, 0xFFFFFFFF);
+        n.setGravity(Gravity.START);
+        texts.addView(n);
+        if (about != null) {
+            TextView d = label(about, 12, 0x99FFFFFF);
+            d.setGravity(Gravity.START);
+            texts.addView(d);
+        }
+        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Switch s = new Switch(this);
-        s.setText(label);
         s.setChecked(on);
-        s.setTextColor(Color.WHITE);
-        s.setPadding(0, px(10), 0, px(4));
-        s.setOnCheckedChangeListener((CompoundButton b, boolean c) -> sounds.clack());
-        return s;
+        s.setContentDescription(name);
+        s.setOnCheckedChangeListener((CompoundButton b, boolean c) -> { onChange.accept(c); sounds.clack(); });
+        row.addView(s);
+        row.setOnClickListener(v -> s.toggle());
+        return row;
     }
-
     private void showRules() {
         TextView t = new TextView(this);
         t.setTextColor(0xE6FFFFFF);
@@ -676,6 +762,8 @@ public final class MainActivity extends Activity implements GameView.Host {
             + "• Eşlide takım bu sınırı bir kez geçer: eşin açtıysa sana 101 (ya da 5 çift) yeter.\n\n"
             + "KISAYOLLAR\n"
             + "• Seri Diz perleri, Çift Diz çiftleri yan yana dizer. Taşları ıstakada sürükleyerek de dizebilirsin.\n"
+            + "• Okeye iki kez dokunmak ya da Okeyi Çevir düğmesi onu ters çevirir; okey sürükleyerek atılır.\n"
+            + "• Yeşil çerçeveli, oklu taşlar işlektir: yerdeki bir pere eklenebilir.\n"
             + "• Bir taşa iki kez dokunmak onu atar. Desteye ya da soldaki taşa dokunmak çeker.\n"
             + "• Ayarlardan hamle süresi seçersen, süre dolunca taş senin yerine çekilip atılır (yalnız masa ekrandayken sayar).\n"
             + "• İpucu ne yapman gerektiğini söyler; atılacak taşı da seçer.\n"

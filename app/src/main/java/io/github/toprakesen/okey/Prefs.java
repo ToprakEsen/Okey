@@ -33,6 +33,10 @@ final class Prefs {
     boolean bigTiles() { return sp.getBoolean("bigTiles", false); }
     void bigTiles(boolean v) { sp.edit().putBoolean("bigTiles", v).apply(); }
 
+    /** The okey stands face down on the rack. */
+    boolean okeyDown() { return sp.getBoolean("okeyDown", false); }
+    void okeyDown(boolean v) { sp.edit().putBoolean("okeyDown", v).apply(); }
+
     /** Seconds the human has for a turn; 0 = no limit. */
     int turnSeconds() { return sp.getInt("turnSeconds", 0); }
     void turnSeconds(int v) { sp.edit().putInt("turnSeconds", v).apply(); }

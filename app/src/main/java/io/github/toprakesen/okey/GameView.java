@@ -85,6 +85,9 @@ final class GameView extends View implements Game.Listener {
     private final List<Btn> buttons = new ArrayList<>();
     private Btn pressed;
     private float btnText;
+    private final RectF runBtn = new RectF(), pairBtn = new RectF();
+    private final Paint sideFill = new Paint(Paint.ANTI_ALIAS_FLAG), goldFill = new Paint(Paint.ANTI_ALIAS_FLAG), glassFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private long flipStart;
 
     // hints recomputed when the state changes
     private Tile finishTile;
@@ -187,8 +190,18 @@ final class GameView extends View implements Game.Listener {
         seatR = H * 0.052f;
         btnH = H * 0.078f;
 
-        setPile(0, (rack.right + W) / 2, rack.centerY() - th * 0.15f);
-        setPile(3, side / 2, rack.centerY() - th * 0.15f);
+        // beside the rack: a pile and under it, where the thumbs are, a sorting button
+        float sbH = Math.min(rackH * 0.32f, H * 0.12f), sbW = Math.min(side - margin, H * 0.19f), sbTop = rack.bottom - sbH;
+        runBtn.set(side / 2 - sbW / 2, sbTop, side / 2 + sbW / 2, rack.bottom);
+        float rx = (rack.right + W) / 2;
+        pairBtn.set(rx - sbW / 2, sbTop, rx + sbW / 2, rack.bottom);
+        float pileY = sbTop - pth * 0.42f - pth / 2;
+        setPile(0, rx, pileY);
+        setPile(3, side / 2, pileY);
+        sideFill.setShader(new LinearGradient(0, sbTop, 0, rack.bottom, 0xFFA8713C, 0xFF5F3A1A, Shader.TileMode.CLAMP));
+        float by = rack.top - btnH - margin * 0.5f;
+        goldFill.setShader(new LinearGradient(0, by, 0, by + btnH, 0xFFF8D486, 0xFFD6962E, Shader.TileMode.CLAMP));
+        glassFill.setShader(new LinearGradient(0, by, 0, by + btnH, 0x4DFFFFFF, 0x1FFFFFFF, Shader.TileMode.CLAMP));
         setPile(1, W * 0.86f, H * 0.17f);
         setPile(2, W * 0.14f, H * 0.17f);
 
@@ -241,7 +254,7 @@ final class GameView extends View implements Game.Listener {
         art.moving = true; drawFlies(c, now); art.moving = false;
         if (dragging && dragTile != null) {
             tmp.set(curX - grabDX, curY - grabDY, curX - grabDX + tw * 1.06f, curY - grabDY + th * 1.06f);
-            if (src == Src.STOCK) art.back(c, tmp, 1f);
+            if (src == Src.STOCK || (src == Src.RACK && prefs.okeyDown() && g.jokers.isWild(dragTile))) art.back(c, tmp, 1f);
             else art.face(c, tmp, dragTile, g.jokers, g.jokers.isWild(dragTile), false, 1f);
         }
         for (int s = 1; s < 4; s++) drawBubble(c, s, now);
@@ -512,7 +525,7 @@ final class GameView extends View implements Game.Listener {
         int bar = g.pointsBar(0);
         if (!me.opened) return openValue >= bar ? "Açabilirsin: " + openValue + " puan hazır" : "Elindeki perler: " + Math.max(openValue, 0) + " / " + bar + " · bir taş at";
         return g.fittingTiles(0).isEmpty() ? "Per açabilir ya da bir taş atabilirsin"
-                : "+ işaretli taşlar işlenebilir: Hızlı İşle ya da pere sürükle · sonra bir taş at";
+                : "Yeşil taşlar işlenebilir: Hızlı İşle ya da pere sürükle · sonra bir taş at";
     }
 
     private void drawStatus(Canvas c) {
@@ -556,8 +569,9 @@ final class GameView extends View implements Game.Listener {
             fill.setColor(0x33FFFFFF);
             c.drawRoundRect(slots[hoverSlot], tw * 0.12f, tw * 0.12f, fill);
         }
-        // 101: tiles that fit a meld on the table get a "+" badge (also a warning: discarding one costs 101)
+        // 101: tiles that fit a meld on the table are marked (also a warning: discarding one costs 101)
         Set<Tile> islek = new HashSet<>(g.fittingTiles(0));
+        List<RectF> marks = new ArrayList<>(); // drawn last, so a neighbour does not cover the glow
         for (int i = 0; i < Player.SLOTS; i++) {
             Tile t = me.rack[i];
             if (t == null || hidden.contains(t.id)) continue;
@@ -566,9 +580,11 @@ final class GameView extends View implements Game.Listener {
             tmp.set(slots[i]);
             if (sel) tmp.offset(0, -th * 0.12f);
             boolean must = t == g.mustUse;
-            art.face(c, tmp, t, g.jokers, g.jokers.isWild(t) || must, sel, 1f);
-            if (islek.contains(t)) art.islekBadge(c, tmp);
+            if (g.jokers.isWild(t) && !must) drawOkey(c, tmp, t, sel);
+            else art.face(c, tmp, t, g.jokers, must, sel, 1f);
+            if (islek.contains(t) && !sel) { tmp2.set(tmp); marks.add(new RectF(tmp2)); }
         }
+        for (RectF m : marks) art.islekMark(c, m, pulse);
     }
 
     private void drawFlies(Canvas c, long now) {
@@ -616,8 +632,7 @@ final class GameView extends View implements Game.Listener {
         boolean live = g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY;
         if (!live) return;
         Player me = g.players[0];
-        buttons.add(new Btn("Seri Diz", false, this::arrangeRuns));
-        buttons.add(new Btn("Çift Diz", false, this::arrangePairs));
+        if (hasOkey()) buttons.add(new Btn("Okeyi Çevir", false, this::flipOkey));
         if (myDraw() || myPlay()) buttons.add(new Btn("İpucu", false, this::hint));
         if (g.canShow(0)) buttons.add(new Btn("Göster", true, () -> act(g.showIndicator(0))));
         if (myPlay()) {
@@ -649,12 +664,79 @@ final class GameView extends View implements Game.Listener {
         }
         float x = W / 2 - total / 2, y = rack.top - btnH - margin * 0.5f;
         for (int i = 0; i < buttons.size(); i++) { buttons.get(i).r.set(x, y, x + ws[i], y + btnH); x += ws[i] + gap; }
+        Btn runs = new Btn(RUNS, false, this::arrangeRuns), pairs = new Btn(PAIRS, false, this::arrangePairs);
+        runs.r.set(runBtn);
+        pairs.r.set(pairBtn);
+        buttons.add(runs);
+        buttons.add(pairs);
+    }
+
+    private static final String RUNS = "Seri Diz", PAIRS = "Çift Diz";
+
+    /** Wooden key beside the rack with small tiles showing what it does. */
+    private void drawSortButton(Canvas c, Btn b, boolean down) {
+        RectF r = b.r;
+        float rad = r.height() * 0.2f, push = down ? r.height() * 0.03f : 0;
+        fill.setColor(0x66000000);
+        tmp.set(r.left, r.top + dp * 3, r.right, r.bottom + dp * 2);
+        c.drawRoundRect(tmp, rad, rad, fill);
+        tmp.set(r.left, r.top + push, r.right, r.bottom + push);
+        c.drawRoundRect(tmp, rad, rad, sideFill);
+        if (down) { fill.setColor(0x33000000); c.drawRoundRect(tmp, rad, rad, fill); }
+        stroke.setColor(0x99F0C878);
+        stroke.setStrokeWidth(dp * 1.2f);
+        c.drawRoundRect(tmp, rad, rad, stroke);
+        boolean runs = b.label.equals(RUNS);
+        int n = runs ? 3 : 2;
+        float h = r.height() * 0.5f, w = h / 1.36f, gap = w * 0.1f, x = r.centerX() - (n * w + (n - 1) * gap) / 2, y = r.top + r.height() * 0.1f + push;
+        for (int i = 0; i < n; i++) {
+            tmp.set(x, y, x + w, y + h);
+            art.faceOf(c, tmp, runs ? 2 : 0, runs ? i + 1 : 7, false, false, 1f);
+            x += w + gap;
+        }
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setColor(0xFFFFF3DC);
+        fitText(b.label, r.width() * 0.88f, r.height() * 0.23f);
+        c.drawText(b.label, r.centerX(), r.bottom - r.height() * 0.12f + push, text);
+    }
+
+    private boolean hasOkey() {
+        for (Tile t : g.players[0].rack) if (t != null && g.jokers.isWild(t)) return true;
+        return false;
+    }
+
+    /** Turns the okey on the rack over, like players do at a real table. */
+    private void flipOkey() {
+        prefs.okeyDown(!prefs.okeyDown());
+        flipStart = SystemClock.uptimeMillis();
+        sounds.clack();
+        invalidate();
+    }
+
+    /** An okey on the rack: face up or turned over, squeezed sideways while it turns. */
+    private void drawOkey(Canvas c, RectF r, Tile t, boolean sel) {
+        float k = Math.min(1f, (SystemClock.uptimeMillis() - flipStart) / 280f);
+        boolean down = prefs.okeyDown() == (k >= 0.5f);
+        c.save();
+        if (k < 1f) {
+            c.scale(Math.max(0.04f, (float) Math.abs(Math.cos(Math.PI * k))), 1f, r.centerX(), r.centerY());
+            postInvalidateOnAnimation();
+        }
+        if (down) art.turned(c, r, sel);
+        else art.face(c, r, t, g.jokers, true, sel, 1f);
+        c.restore();
     }
 
     private void drawButton(Canvas c, Btn b) {
         boolean down = pressed != null && pressed.label.equals(b.label);
-        fill.setColor(b.primary ? (down ? 0xFFC99236 : TileArt.GOLD) : (down ? 0x55FFFFFF : 0x2EFFFFFF));
-        c.drawRoundRect(b.r, btnH / 2, btnH / 2, fill);
+        if (b.label.equals(RUNS) || b.label.equals(PAIRS)) { drawSortButton(c, b, down); return; }
+        if (b.primary) {
+            fill.setColor(0x4D000000);
+            tmp.set(b.r.left, b.r.top + dp * 2, b.r.right, b.r.bottom + dp * 2);
+            c.drawRoundRect(tmp, btnH / 2, btnH / 2, fill);
+        }
+        c.drawRoundRect(b.r, btnH / 2, btnH / 2, b.primary ? goldFill : glassFill);
+        if (down) { fill.setColor(b.primary ? 0x33000000 : 0x33FFFFFF); c.drawRoundRect(b.r, btnH / 2, btnH / 2, fill); }
         if (!b.primary) {
             stroke.setColor(0x40FFFFFF);
             stroke.setStrokeWidth(dp);
@@ -1093,6 +1175,12 @@ final class GameView extends View implements Game.Listener {
             case RACK: {
                 Tile t = dragTile;
                 long now = SystemClock.uptimeMillis();
+                if (t == lastTapTile && now - lastTapTime < 320 && g.jokers.isWild(t)) {
+                    lastTapTile = null;
+                    selected.remove(t);
+                    flipOkey();
+                    return;
+                }
                 if (t == lastTapTile && now - lastTapTime < 320 && myPlay()) {
                     lastTapTile = null;
                     selected.remove(t);

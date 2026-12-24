@@ -84,7 +84,8 @@
 | 🧩 **Seri Diz / Çift Diz** | Perleri ya da çiftleri tek dokunuşla yan yana dizer (101'de açılışta en çok puanı getirecek perleri öne alır) |
 | 💡 **İpucu** | Ne yapman gerektiğini söyler: soldakini al ya da desteden çek, aç, işle, hangi taşı atacağın (taşı da seçer). "Aç (133)" düğmesi açılış puanını gösterir |
 | 💾 **Kaldığın yerden devam** | Oyundan çıkınca ya da telefon uygulamayı kapatınca oyun kaydedilir; menüde **Devam Et** ile sürer |
-| ➕ **İşlek taş işareti** | 101'de yerdeki bir pere eklenebilen taşların köşesinde yeşil **+** çıkar (atarsan 101 ceza, bilmen iyi olur) |
+| 🟢 **İşlek taş işareti** | 101'de yerdeki bir pere eklenebilen taşlar yeşil parlar, üstlerinde küçük bir ok çıkar (atarsan 101 ceza, bilmen iyi olur) |
+| 🔄 **Okeyi ters çevirme** | Okeye iki kez dokun ya da **Okeyi Çevir** de: masadaki gibi yüzü kapalı durur |
 | ⚡ **Hızlı İşle** | Açtıktan sonra tek dokunuşla işlenebilen bütün taşları perlere ekler (okeyler elde kalır) |
 | 🤖 **Üç seviye rakip** | Kolay, Orta, Zor: botlar elini her hamlede baştan değerlendirir |
 | 💬 **Avatarlar ve tepkiler** | Her rakibin çizilmiş bir yüzü var; açınca, ceza yiyince, bitirince konuşur (kapatılabilir) |
@@ -143,6 +144,7 @@ app/src/main/java/io/github/toprakesen/okey/
 │   └── Player.java    Oyuncu ve 2×15 ıstaka
 ├── GameView.java    Masa: çizim, animasyon, sürükle-bırak
 ├── TileArt.java     Taş çizimi
+├── MenuArt.java     Menü ve ayarlar çizimleri
 ├── AvatarArt.java   Rakiplerin yüzleri
 ├── Themes.java      Masa renkleri
 ├── MainActivity.java  Menü, ayarlar, kurallar, el sonu ekranları
