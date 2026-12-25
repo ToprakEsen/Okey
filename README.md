@@ -116,7 +116,7 @@
 | ⏱️ **Hamle süresi** | İsteğe bağlı 15 / 30 / 60 sn; süre dolunca taş senin yerine çekilip atılır |
 | 📊 **El sonu ve istatistik** | Kazanan, sayarak artan puanlar, kazanınca konfeti; oyun türüne göre kazanma yüzdesi, en yüksek açılış, galibiyet serisi |
 | 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 15 madalya, ilerleme çubuklarıyla |
-| 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur; ikisi de kapatılabilir |
+| 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur. Menü, uyarı, kazanma ve kaybetme sesleri gerçek çalgılarla; ikisi de kapatılabilir |
 | 🔄 **Otomatik güncelleme** | Yeni sürümü kendisi indirir, doğrular ve kurar |
 
 <p align="center">
@@ -205,12 +205,12 @@ adb shell am start -n io.github.toprakesen.okey/.MainActivity --es demo 101   # 
 
 ## Ses kayıtları
 
-Hepsi [CC0](https://creativecommons.org/publicdomain/zero/1.0/) lisanslı (serbest kullanım), Freesound'dan alınıp kesildi:
+Hepsi [CC0](https://creativecommons.org/publicdomain/zero/1.0/) lisanslı (serbest kullanım):
 
 - Istakaya ve masaya konan, birbirine değen taşlar: [Domino pieces hit](https://freesound.org/s/329098/), Macif
 - Masaya vurulan taş: [domino stone on the table](https://freesound.org/s/197867/), Millavsb
 - Karıştırma: [domino shuffle](https://freesound.org/s/197868/), Millavsb
-- Kazanma: [Short Success Sound Glockenspiel](https://freesound.org/s/456965/), FunWithSound
+- Menü, uyarı, kazanma ve kaybetme: [VCSL](https://github.com/sgossner/VCSL) çalgı kayıtlarından bestelendi (Versilian Studios)
 
 ## Kurallar hakkında
 

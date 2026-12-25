@@ -433,7 +433,12 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     private void onTap(View v, View.OnClickListener l) {
-        v.setOnClickListener(x -> { sounds.tap(); l.onClick(x); });
+        v.setOnClickListener(x -> { sounds.click(); l.onClick(x); });
+    }
+
+    /** One of several choices. */
+    private void onPick(View v, View.OnClickListener l) {
+        v.setOnClickListener(x -> { sounds.select(); l.onClick(x); });
     }
 
     /** A game mode: picture, name, one line about it. */
@@ -574,11 +579,11 @@ public final class MainActivity extends Activity implements GameView.Host {
         }
         items.add(kind == Kind.LESSON ? "Dersi bırak" : kind == Kind.DAILY && !counts ? "Ana menüye dön" : "Ana menüye dön (oyun kaydedilir)");
         acts.add(this::showMenu);
-        showDialog(dialog().setTitle(kind == Kind.LESSON ? "Ders durdu" : "Oyun durdu").setItems(items.toArray(new String[0]), (d, which) -> acts.get(which).run()));
+        showDialog(dialog().setTitle(kind == Kind.LESSON ? "Ders durdu" : "Oyun durdu").setItems(items.toArray(new String[0]), (d, which) -> { sounds.click(); acts.get(which).run(); }));
     }
 
     @Override public void confirm(String message, String yes, Runnable onYes) {
-        showDialog(dialog().setMessage(message).setPositiveButton(yes, (d, w) -> onYes.run()).setNegativeButton("Vazgeç", null));
+        showDialog(dialog().setMessage(message).setPositiveButton(yes, (d, w) -> { sounds.click(); onYes.run(); }).setNegativeButton("Vazgeç", (d, w) -> sounds.click()));
     }
 
     /** A short message: on the table in its status line, elsewhere on a small card at the bottom. */
@@ -744,7 +749,10 @@ public final class MainActivity extends Activity implements GameView.Host {
         card.setScaleX(0.92f);
         card.setScaleY(0.92f);
         card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260);
-        if (over && game.humanWon()) sounds.chime(200);
+        if (over && !tie) {
+            if (kind == Kind.CUP && cup != null && !cup.won && !cup.out) sounds.hand(true, 200); // on to the next round
+            else sounds.game(kind == Kind.CUP && cup != null ? cup.won : game.humanWon(), 200);
+        }
     }
 
     private static void pop(View v) {
@@ -975,7 +983,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     private void showLessonDone() {
-        sounds.chime(0);
+        sounds.game(true, 0);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.addView(title("Tebrikler, ilk elini bitirdin!", 22, 0xFFF4C872));
@@ -1234,7 +1242,7 @@ public final class MainActivity extends Activity implements GameView.Host {
                 faces[i] = new Fx.Face(this, i);
                 faces[i].setSelected(i == prefs.avatar());
                 row.addView(faces[i], new LinearLayout.LayoutParams(0, px(62), 1));
-                onTap(faces[i], v -> {
+                onPick(faces[i], v -> {
                     prefs.avatar(k);
                     for (int j = 0; j < faces.length; j++) faces[j].setSelected(j == k);
                 });
@@ -1377,7 +1385,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             all[i] = t;
             row.addView(t, new LinearLayout.LayoutParams(0, px(40), 1));
             final int k = i;
-            onTap(t, v -> { pick(all, k); onPick.accept(k); });
+            onPick(t, v -> { pick(all, k); onPick.accept(k); });
         }
         pick(all, sel);
         return row;
@@ -1411,7 +1419,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         Switch s = new Switch(this);
         s.setChecked(on);
         s.setContentDescription(name);
-        s.setOnCheckedChangeListener((CompoundButton b, boolean c) -> { onChange.accept(c); sounds.tap(); });
+        s.setOnCheckedChangeListener((CompoundButton b, boolean c) -> { onChange.accept(c); sounds.select(); });
         row.addView(s);
         row.setOnClickListener(v -> s.toggle());
         return row;

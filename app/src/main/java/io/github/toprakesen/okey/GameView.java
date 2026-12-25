@@ -394,6 +394,7 @@ final class GameView extends View implements Game.Listener {
         noteStart = SystemClock.uptimeMillis();
         noteUntil = noteStart + 1600 + s.length() * 35L;
         haptic();
+        sounds.warn();
         invalidate();
     }
 
@@ -1352,6 +1353,7 @@ final class GameView extends View implements Game.Listener {
 
     /** İpucu: asks a strong bot what it would do and says it (a tile to discard gets selected). */
     private void hint() {
+        sounds.click();
         final int color = 0xFF2E5F7D;
         if (myDraw()) {
             Tile d = g.takeable(0);
@@ -1446,7 +1448,7 @@ final class GameView extends View implements Game.Listener {
                 else if (hasWindowFocus()) {
                     long before = turnLeft;
                     turnLeft -= Math.min(passed, 500);
-                    if (turnLeft <= 5000 && turnLeft > 0 && before / 1000 != turnLeft / 1000) haptic();
+                    if (turnLeft <= 5000 && turnLeft > 0 && before / 1000 != turnLeft / 1000) { haptic(); sounds.tick(); }
                     if (turnLeft <= 0) timeUp();
                 }
             }
@@ -1545,6 +1547,7 @@ final class GameView extends View implements Game.Listener {
         }
         dealUntil = autoplay ? shuffleStart : t0 + k * 28L + 320;
         if (!autoplay) sounds.deal(k / 2, t0 + 290 - shuffleStart, 56);
+        if (!autoplay && g.handNo == 1) sounds.start(dealUntil - shuffleStart + 80);
         for (int i = 0; i < Player.SLOTS && !autoplay; i++) {
             Tile t = g.players[0].rack[i];
             if (t != null && g.jokers.isWild(t)) burst(slots[i].centerX(), slots[i].centerY(), dealUntil - shuffleStart);
@@ -1600,6 +1603,7 @@ final class GameView extends View implements Game.Listener {
             case OPEN:
                 showBanner(e.text, TileArt.seatColor(e.player) == TileArt.GOLD ? 0xFFB07F22 : 0xFF2E5F7D);
                 if (e.player == 0) {
+                    sounds.opened(420);
                     if (g.partners) say(2, "Aferin ortak!", "Güzel açtın!");
                     else say(1 + rnd.nextInt(3), "Vay, erken açtın!", "Eline sağlık");
                 } else say(e.player, "Açtım!", "Hadi bakalım", "Sıra sizde");
@@ -1619,7 +1623,7 @@ final class GameView extends View implements Game.Listener {
                     showBanner(e.text, 0xFF2E5F7D);
                     say(e.player, "Okey benim!", "Bunu alayım");
                 }
-                if (e.player == 0) sounds.rack(420); else sounds.take(500, pan(e.player));
+                if (e.player == 0) { sounds.rack(420); sounds.bonus(520); } else sounds.take(500, pan(e.player));
                 break;
             }
             case RETURN_DISCARD:
@@ -1641,6 +1645,7 @@ final class GameView extends View implements Game.Listener {
         switch (e.type) {
             case PENALTY:
                 showBanner(e.text, 0xFFB23A3A);
+                if (e.player == 0) sounds.penalty(200);
                 if (e.player != 0) say(e.player, "Eyvah!", "Hay aksi!");
                 else if (e.text.toLowerCase(TR).contains("okeyini kaptırdı")) break; // the taker already speaks
                 else if (e.text.toLowerCase(TR).contains("okey")) say(g.partners ? 2 : 1, g.partners ? "Ortak, okey attın!" : "Okey attın ha!");
@@ -1648,8 +1653,9 @@ final class GameView extends View implements Game.Listener {
                 break;
             case HAND_END: {
                 if (e.player >= 0) sounds.slam(e.player == 0 && suppressFly ? 0 : 300);
-                if (e.player == 0) sounds.chime(450);
                 final Game.HandResult r = g.last;
+                // the last hand is followed by the sound of the whole game, on the result card
+                if (!r.gameOver && r.winner >= 0) sounds.hand(r.winner == 0 || g.partners && r.winner == 2, 480);
                 if (r.winner > 0) say(r.winner, r.okey ? "Okeyle bitirdim!" : "Bitti!", r.okey ? "Okey de benden!" : "Bu el benim!");
                 else if (r.winner == 0) {
                     if (g.partners) say(2, "İşte bu ortak!", "Harikasın!");
@@ -1745,8 +1751,8 @@ final class GameView extends View implements Game.Listener {
                     invalidate();
                     return true;
                 }
-                if (menuBtn.contains(x, y) && menuBtn.contains(downX, downY)) { host.onMenu(); return true; }
-                if (scoreBtn.contains(x, y) && scoreBtn.contains(downX, downY)) { host.onHandEnd(null); return true; }
+                if (menuBtn.contains(x, y) && menuBtn.contains(downX, downY)) { sounds.click(); host.onMenu(); return true; }
+                if (scoreBtn.contains(x, y) && scoreBtn.contains(downX, downY)) { sounds.click(); host.onHandEnd(null); return true; }
                 if (dragging) drop(x, y);
                 else tap();
                 dragging = false;

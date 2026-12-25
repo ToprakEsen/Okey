@@ -9,12 +9,16 @@ import android.os.SystemClock;
 
 import java.util.Random;
 
-/** Recordings of real tiles (CC0, see README): on the wooden rack, on the table, against each other. */
+/**
+ * Recordings (CC0, see README). Tiles: on the wooden rack, on the table, against each other.
+ * Everything else (res/raw/ui_*) is played on real instruments: keys, warnings, winning and losing.
+ */
 final class Sounds {
     private final SoundPool pool;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random rnd = new Random();
-    private final Clip wood, table, tile, slam, shuffle, chime;
+    private final Clip wood, table, tile, slam, shuffle;
+    private final Clip click, select, start, warn, penalty, opened, bonus, handWin, handLose, gameWin, gameLose, tick;
     boolean enabled = true;
 
     /** A few takes of the same sound, so that no two moves in a row sound alike. */
@@ -33,7 +37,18 @@ final class Sounds {
         tile = clip(c, R.raw.tile1, R.raw.tile2, R.raw.tile3, R.raw.tile4, R.raw.tile5);
         slam = clip(c, R.raw.slam1, R.raw.slam2);
         shuffle = clip(c, R.raw.shuffle);
-        chime = clip(c, R.raw.chime);
+        click = clip(c, R.raw.ui_click);
+        select = clip(c, R.raw.ui_select);
+        start = clip(c, R.raw.ui_start);
+        warn = clip(c, R.raw.ui_warn);
+        penalty = clip(c, R.raw.ui_penalty);
+        opened = clip(c, R.raw.ui_opened);
+        bonus = clip(c, R.raw.ui_bonus);
+        handWin = clip(c, R.raw.ui_handwin);
+        handLose = clip(c, R.raw.ui_handlose);
+        gameWin = clip(c, R.raw.ui_gamewin);
+        gameLose = clip(c, R.raw.ui_gamelose);
+        tick = clip(c, R.raw.ui_tick);
     }
 
     private Clip clip(Context c, int... res) {
@@ -98,7 +113,32 @@ final class Sounds {
         for (int i = 0; i < n; i++) later(delay + i * step + rnd.nextInt(14), () -> play(wood, 0.45f, 0));
     }
 
-    void chime(long delay) { later(delay, () -> play(chime, 0.6f, 0)); }
+    /** A key or a card on a menu. */
+    void click() { play(click, 1f, 0); }
+
+    /** One of several choices, a switch. */
+    void select() { play(select, 1f, 0); }
+
+    /** The first hand of a game is dealt. */
+    void start(long delay) { later(delay, () -> play(start, 1f, 0)); }
+
+    /** Something is not allowed. */
+    void warn() { play(warn, 1f, 0); }
+
+    void penalty(long delay) { later(delay, () -> play(penalty, 1f, 0)); }
+
+    /** The human opened the hand. */
+    void opened(long delay) { later(delay, () -> play(opened, 1f, 0)); }
+
+    /** The human took the okey off the table. */
+    void bonus(long delay) { later(delay, () -> play(bonus, 1f, 0)); }
+
+    void hand(boolean won, long delay) { later(delay, () -> play(won ? handWin : handLose, 1f, 0)); }
+
+    void game(boolean won, long delay) { later(delay, () -> play(won ? gameWin : gameLose, 1f, 0)); }
+
+    /** The last seconds of a turn. */
+    void tick() { play(tick, 1f, 0); }
 
     /** Nothing that was planned is heard after the table is left. */
     void hush() { handler.removeCallbacksAndMessages(null); pool.autoPause(); }
