@@ -87,7 +87,7 @@
 | 💾 **Kaldığın yerden devam** | Oyundan çıkınca ya da telefon uygulamayı kapatınca oyun kaydedilir; menüde **Devam Et** ile sürer |
 | 🟢 **İşlek taş işareti** | 101'de yerdeki bir pere eklenebilen taşlar yeşil parlar, üstlerinde küçük bir ok çıkar (atarsan 101 ceza, bilmen iyi olur) |
 | 🔄 **Okeyi ters çevirme** | Okeye iki kez dokun ya da **Okeyi Çevir** de: masadaki gibi yüzü kapalı durur |
-| 🃏 **Yerdeki okeyi alma** | Okeyin yerine geçtiği taş sendeyse altın renkte parlar; o pere koy, okey senin olsun (botlar da yapar) |
+| 🃏 **Yerdeki okeyi alma** | Okeyin yerine geçtiği taş sendeyse altın renkte parlar; o pere koy, okey senin olsun (botlar da yapar). İstersen ayarlardan okeyi kaptırana 101 ceza açılır |
 | ⚡ **Hızlı İşle** | Açtıktan sonra tek dokunuşla işlenebilen bütün taşları perlere ekler (okeyler elde kalır) |
 | 🤖 **Üç seviye rakip** | Kolay, Orta, Zor: botlar elini her hamlede baştan değerlendirir |
 | 💬 **Avatarlar ve tepkiler** | Her rakibin çizilmiş bir yüzü var; açınca, ceza yiyince, bitirince konuşur (kapatılabilir) |

@@ -830,10 +830,14 @@ final class GameView extends View implements Game.Listener {
     }
 
     private void quickAdd() {
+        int[] pen = new int[4];
+        for (int q = 0; q < 4; q++) pen[q] = g.players[q].handPenalty;
         int had = okeys(), n = g.quickAdd(0);
         if (n < 0) { host.toast("Şu an işleyemezsin."); return; }
         if (n == 0) { host.toast("İşlenecek taş yok."); return; }
-        showBanner(n + " taş işlendi" + (okeys() > had ? ", okeyi aldın!" : ""), 0xFF2E7D6A);
+        String s = n + " taş işlendi" + (okeys() > had ? ", okeyi aldın!" : "");
+        for (int q = 1; q < 4; q++) if (g.players[q].handPenalty > pen[q]) s += " " + g.players[q].name + ": +" + (g.players[q].handPenalty - pen[q]) + " ceza";
+        showBanner(s, 0xFF2E7D6A);
         act(null);
     }
 
@@ -1085,6 +1089,7 @@ final class GameView extends View implements Game.Listener {
             case PENALTY:
                 showBanner(e.text, 0xFFB23A3A);
                 if (e.player != 0) say(e.player, "Eyvah!", "Hay aksi!");
+                else if (e.text.contains("okeyini kaptırdı")) break; // the taker already speaks
                 else if (e.text.contains("okey")) say(g.partners ? 2 : 1, g.partners ? "Ortak, okey attın!" : "Okey attın ha!");
                 else say(g.partners ? 2 : 1, g.partners ? "Ortak, o işlekti!" : "O taş işlekti!");
                 break;

@@ -53,6 +53,10 @@ public final class Game {
     public final boolean partners;
     /** 101 only: every opening has to beat the earlier ones, points and pairs separately (katlamalı). */
     public final boolean doubling;
+    /** 101 only: whoever laid an okey that a rival takes off the table writes 101. */
+    public boolean okeyPenalty;
+    /** Who laid each okey on the table (tile id to seat). */
+    private final java.util.TreeMap<Integer, Integer> okeyBy = new java.util.TreeMap<>();
     public final Player[] players = new Player[4];
     public final ArrayList<Tile> stock = new ArrayList<>();
     @SuppressWarnings("unchecked")
@@ -146,6 +150,7 @@ public final class Game {
     public void startHand() {
         handNo++;
         table.clear();
+        okeyBy.clear();
         mustUse = null;
         Arrays.fill(showDelta, 0);
         for (ArrayList<Tile> d : discards) d.clear();
@@ -479,11 +484,16 @@ public final class Game {
                 ev.pos = pos;
                 listener.onEvent(ev);
             }
+            Integer by = okeyBy.remove(okey.id);
+            int from = by != null ? by : m.owner;
+            // taking back your own (or, eşli, your partner's) okey costs nobody anything
+            if (okeyPenalty && from != p && !(partners && from == partner(p))) penalty(from, "okeyini kaptırdı");
             return null;
         }
         if (m.canAdd(t, jokers) == 0) return "Bu taş bu pere işlenemez.";
         if (pl.count() <= 1) return "Son taşını atarak bitirmelisin.";
         m.add(t, jokers);
+        if (jokers.isWild(t)) okeyBy.put(t.id, p);
         pl.remove(t);
         if (t == mustUse) mustUse = null;
         emit(EvType.ADD, p, t, null);
@@ -547,7 +557,11 @@ public final class Game {
 
     private void place(int p, List<List<Tile>> groups, List<Meld> ms) {
         Player pl = players[p];
-        for (List<Tile> g : groups) for (Tile t : g) { pl.remove(t); if (t == mustUse) mustUse = null; }
+        for (List<Tile> g : groups) for (Tile t : g) {
+            pl.remove(t);
+            if (t == mustUse) mustUse = null;
+            if (jokers.isWild(t)) okeyBy.put(t.id, p);
+        }
         table.addAll(ms);
     }
 
@@ -724,6 +738,10 @@ public final class Game {
         kv(b, "mode", mode.name());
         kv(b, "partners", partners ? "1" : "0");
         kv(b, "doubling", doubling ? "1" : "0");
+        kv(b, "okeyPenalty", okeyPenalty ? "1" : "0");
+        StringBuilder by = new StringBuilder();
+        for (java.util.Map.Entry<Integer, Integer> e : okeyBy.entrySet()) by.append(by.length() > 0 ? "," : "").append(e.getKey()).append('-').append(e.getValue());
+        kv(b, "okeyBy", by);
         kv(b, "hands", handsTotal);
         kv(b, "start", startPoints);
         kv(b, "handNo", handNo);
@@ -771,6 +789,13 @@ public final class Game {
             }
             Game g = new Game(Mode.valueOf(v.get("mode")), names, Integer.parseInt(v.get("hands")), Integer.parseInt(v.get("start")),
                     seed, "1".equals(v.get("partners")), "1".equals(v.get("doubling")));
+            // these two are missing in saves from before 1.6
+            g.okeyPenalty = "1".equals(v.get("okeyPenalty"));
+            String by = v.get("okeyBy");
+            if (by != null && !by.isEmpty()) for (String x : by.split(",")) {
+                String[] kv = x.split("-");
+                g.okeyBy.put(Integer.parseInt(kv[0]), Integer.parseInt(kv[1]));
+            }
             g.handNo = Integer.parseInt(v.get("handNo"));
             g.dealer = Integer.parseInt(v.get("dealer"));
             g.turn = Integer.parseInt(v.get("turn"));

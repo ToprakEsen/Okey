@@ -26,6 +26,10 @@ final class Prefs {
     boolean doubling() { return sp.getBoolean("doubling", false); }
     void doubling(boolean v) { sp.edit().putBoolean("doubling", v).apply(); }
 
+    /** 101: losing an okey laid on the table to a rival costs 101. */
+    boolean okeyPenalty() { return sp.getBoolean("okeyPenalty", false); }
+    void okeyPenalty(boolean v) { sp.edit().putBoolean("okeyPenalty", v).apply(); }
+
     /** Index into Themes. */
     int theme() { return sp.getInt("theme", 0); }
     void theme(int v) { sp.edit().putInt("theme", v).apply(); }

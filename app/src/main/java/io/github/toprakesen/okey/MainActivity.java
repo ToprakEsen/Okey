@@ -301,7 +301,9 @@ public final class MainActivity extends Activity implements GameView.Host {
         List<String> pool = new ArrayList<>(Arrays.asList(BOT_NAMES));
         Collections.shuffle(pool);
         String[] names = {prefs.name(), pool.get(0), pool.get(1), pool.get(2)};
-        play(new Game(mode, names, prefs.hands101(), prefs.startPoints(), System.nanoTime(), partners, prefs.doubling()));
+        Game g = new Game(mode, names, prefs.hands101(), prefs.startPoints(), System.nanoTime(), partners, prefs.doubling());
+        g.okeyPenalty = prefs.okeyPenalty();
+        play(g);
     }
 
     private void resumeGame() {
@@ -589,6 +591,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         play.addView(caption("Hamle süresi"));
         play.addView(segments(new String[]{"Sınırsız", "15 sn", "30 sn", "60 sn"}, indexOf(secs, prefs.turnSeconds()), i -> prefs.turnSeconds(secs[i])));
         play.addView(toggle("Katlamalı 101", "Her açış bir öncekini geçmeli", prefs.doubling(), prefs::doubling));
+        play.addView(toggle("Okeyi kaptırana 101 ceza", "Yere koyduğu okeyi rakibi alan oyuncu yer · yeni oyunda geçerli", prefs.okeyPenalty(), prefs::okeyPenalty));
 
         LinearLayout look = section(b, "GÖRÜNÜM");
         MenuArt.Preview preview = new MenuArt.Preview(this, prefs.theme(), prefs.bigTiles());
@@ -750,6 +753,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             + "• Açtıktan sonra yeni per koyabilir, yerdeki perlere taş işleyebilirsin (taşı pere sürükle).\n"
             + "• Soldaki taşı ancak aynı el yere koyacaksan alabilirsin; açmadıysan o taşla birlikte açman gerekir.\n"
             + "• Yerdeki bir perde okey hangi taşın yerine geçiyorsa, açtıktan sonra o taşı koyup okeyi alabilirsin. Okeyi hemen kullanabilir ya da saklayabilirsin. Aynı sayılı perlerde per dört taş olmadan okey alınmaz.\n"
+            + "• Ayarlardan açılırsa: yere koyduğun okeyi bir rakip alırsa 101 ceza yersin. Kendi okeyini ya da eşinin okeyini almak cezasızdır.\n"
             + "• İşlenebilecek bir taşı ya da okeyi atmak 101 ceza puanıdır.\n"
             + "• Son taşını atan eli bitirir: -101 yazar. Açanlar elindeki taşların toplamını, açamayanlar 202 ceza yer. "
             + "Okey atarak bitiş ve çiftten açanlar için cezalar iki katına çıkar. Elde kalan okey 101 sayılır.\n"

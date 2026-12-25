@@ -112,6 +112,50 @@ public class EngineTest {
         assertTrue(last.last.okey);
     }
 
+    @Test public void lostOkeyPenalty() {
+        // off: nobody pays
+        Game off = table("R13 Y1", "R11 R12 K7");
+        assertNull(off.addToMeld(0, off.okeyTaker(0), 0));
+        assertEquals(0, off.players[1].handPenalty);
+        // on: seat 1 laid it
+        Game on = table("R13 Y1", "R11 R12 K7");
+        on.okeyPenalty = true;
+        assertNull(on.addToMeld(0, on.okeyTaker(0), 0));
+        assertEquals(101, on.players[1].handPenalty);
+        assertEquals(0, on.players[0].handPenalty);
+        // seat 0 added the okey to seat 1's run itself: taking it back is free
+        Game own = table("K7 R13 Y1", "R10 R11 R12");
+        own.okeyPenalty = true;
+        for (Tile t : own.players[0].hand()) if (j.isWild(t)) assertNull(own.addToMeld(0, t, 0));
+        assertNull(own.addToMeld(0, own.okeyTaker(0), 0));
+        for (Player p : own.players) assertEquals(0, p.handPenalty);
+        // seat 2 added it to seat 1's run: seat 2 pays, not the owner of the run; also after a save
+        Game g = new Game(Game.Mode.YUZBIR, new String[]{"A", "B", "C", "D"}, 3, 20, 5);
+        g.okeyPenalty = true;
+        g.startHand();
+        assertTrue(Game.load(g.save(), 1).okeyPenalty);
+        assertFalse(Game.load(g.save().replace("okeyPenalty=1\n", "").replace("okeyBy=\n", ""), 1).okeyPenalty); // old save
+        Game two = table("R13 Y1", "R10 R11 R12");
+        two.okeyPenalty = true;
+        two.turn = 2;
+        two.players[2].opened = true;
+        two.players[2].arrange(new ArrayList<>(), hand("K7 Y1"));
+        for (Tile t : two.players[2].hand()) if (j.isWild(t)) assertNull(two.addToMeld(2, t, 0));
+        two.turn = 0;
+        assertNull(two.addToMeld(0, two.okeyTaker(0), 0));
+        assertEquals(101, two.players[2].handPenalty);
+        assertEquals(0, two.players[1].handPenalty);
+        // eşli: the partner's okey is free
+        Game e = new Game(Game.Mode.YUZBIR, new String[]{"A", "B", "C", "D"}, 3, 20, 1, true, false);
+        e.startHand();
+        e.okeyPenalty = true; e.jokers = j; e.turn = 0; e.phase = Game.Phase.PLAY;
+        e.players[0].opened = true;
+        e.players[0].arrange(new ArrayList<>(), hand("R13 Y1"));
+        e.table.add(Meld.build(hand("R11 R12 K7"), j, false, 2, false));
+        assertNull(e.addToMeld(0, e.okeyTaker(0), 0));
+        assertEquals(0, e.players[2].handPenalty);
+    }
+
     @Test public void realizeRandomHands() {
         java.util.Random rnd = new java.util.Random(7);
         for (int i = 0; i < 3000; i++) {
@@ -178,12 +222,13 @@ public class EngineTest {
         long maxStep = 0, t0 = System.nanoTime();
         int wins = 0, draws = 0, hands = 0, openedSum = 0, quickAdded = 0, saves = 0, partnerZero = 0;
         Bot hinter = new Bot(2, 77);
-        int[] okeysTaken = {0};
-        Game.Listener counter = e -> { if (e.type == Game.EvType.TAKE_OKEY) okeysTaken[0]++; };
+        int[] okeysTaken = {0}, okeysPaid = {0};
+        Game.Listener counter = e -> { if (e.type == Game.EvType.TAKE_OKEY) okeysTaken[0]++; if (e.type == Game.EvType.PENALTY && e.text.contains("kaptırdı")) okeysPaid[0]++; };
         for (int s = from; s < from + games; s++) {
             Game g = new Game(mode, new String[]{"A", "B", "C", "D"}, 3, 20, s, partners, doubling);
             Bot[] bots = {new Bot(2, s), new Bot(1, s + 1), new Bot(0, s + 2), new Bot(2, s + 3)};
             g.setListener(counter);
+            g.okeyPenalty = s % 2 == 0;
             g.startHand();
             int guard = 0;
             while (g.phase != Game.Phase.GAME_OVER && guard++ < 100000) {
@@ -257,6 +302,8 @@ public class EngineTest {
         if (partners) assertTrue("partner scoring never checked", partnerZero > 0);
         if (mode == Game.Mode.YUZBIR) assertTrue("quickAdd never used", quickAdded > 0);
         assertEquals("okeys taken off the table", mode == Game.Mode.YUZBIR, okeysTaken[0] > 0);
+        assertEquals("okey penalties", mode == Game.Mode.YUZBIR, okeysPaid[0] > 0);
+        assertTrue(okeysPaid[0] <= okeysTaken[0]);
         // 101 leaves only 20 tiles in the pile: many hands end with it empty
         // katlamalı: every opening has to beat the last one, so fewer players open and more hands run dry
         assertTrue("too many draws", mode == Game.Mode.CLASSIC ? wins > draws * 5 : doubling ? wins * 6 > hands : wins * 4 > hands); // about 1 in 3 is normal
