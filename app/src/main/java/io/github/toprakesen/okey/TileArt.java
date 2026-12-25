@@ -224,10 +224,10 @@ final class TileArt {
         star.close();
         return star;
     }
-    /** Fits a meld on the table (işlek): a glowing green rim and a small tab with an arrow towards the table. */
-    void islekMark(Canvas c, RectF r, float pulse) {
+    /** Fits a meld on the table (işlek): a glowing green rim and a small tab with an arrow towards the table; gold when it takes an okey. */
+    void islekMark(Canvas c, RectF r, float pulse, boolean okey) {
         float w = r.width(), rad = w * 0.15f;
-        ring.setColor(0xFF4FD37A);
+        ring.setColor(okey ? 0xFFFFC234 : 0xFF4FD37A);
         for (int i = 3; i >= 1; i--) {
             ring.setAlpha((int) ((26 + 26 * pulse) * (4 - i) / 2f));
             ring.setStrokeWidth(w * 0.05f * i);
@@ -241,7 +241,7 @@ final class TileArt {
         c.drawRoundRect(r2, rad, rad, ring);
         // the tab sits on the top edge
         float tw = w * 0.21f, th = w * 0.115f, cx = r.centerX(), cy = r.top + w * 0.01f;
-        dot.setColor(0xFF1E8A48);
+        dot.setColor(okey ? 0xFFB0720C : 0xFF1E8A48);
         dot.setAlpha(255);
         r2.set(cx - tw, cy - th, cx + tw, cy + th);
         c.drawRoundRect(r2, th, th, dot);

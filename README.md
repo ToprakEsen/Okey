@@ -45,6 +45,7 @@
 - Elini **101 puanla** ya da **5 çiftle** aç
 - Açtıktan sonra yeni per koy, yerdeki perlere **işle**
 - Soldaki taşı ancak aynı el kullanacaksan alabilirsin
+- Perdeki okeyin yerine geçtiği taşı koyup **okeyi al** (aynı sayılı perde önce dört taş tamamlanmalı)
 - **İşlek taş** ya da **okey** atmak 101 ceza
 - Okeyle bitiş ve çiftten açanlara cezalar **iki katı**
 - 1 / 3 / 5 / 7 / 9 el; toplam cezası en az olan kazanır
@@ -86,6 +87,7 @@
 | 💾 **Kaldığın yerden devam** | Oyundan çıkınca ya da telefon uygulamayı kapatınca oyun kaydedilir; menüde **Devam Et** ile sürer |
 | 🟢 **İşlek taş işareti** | 101'de yerdeki bir pere eklenebilen taşlar yeşil parlar, üstlerinde küçük bir ok çıkar (atarsan 101 ceza, bilmen iyi olur) |
 | 🔄 **Okeyi ters çevirme** | Okeye iki kez dokun ya da **Okeyi Çevir** de: masadaki gibi yüzü kapalı durur |
+| 🃏 **Yerdeki okeyi alma** | Okeyin yerine geçtiği taş sendeyse altın renkte parlar; o pere koy, okey senin olsun (botlar da yapar) |
 | ⚡ **Hızlı İşle** | Açtıktan sonra tek dokunuşla işlenebilen bütün taşları perlere ekler (okeyler elde kalır) |
 | 🤖 **Üç seviye rakip** | Kolay, Orta, Zor: botlar elini her hamlede baştan değerlendirir |
 | 💬 **Avatarlar ve tepkiler** | Her rakibin çizilmiş bir yüzü var; açınca, ceza yiyince, bitirince konuşur (kapatılabilir) |

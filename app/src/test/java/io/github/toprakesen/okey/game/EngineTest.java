@@ -53,6 +53,65 @@ public class EngineTest {
         assertEquals(102, r.value());
     }
 
+    /** Seat 0 has opened and holds these tiles; the melds lie on the table. okey = black 7. */
+    private Game table(String rack, String... melds) {
+        Game g = new Game(Game.Mode.YUZBIR, new String[]{"A", "B", "C", "D"}, 3, 20, 1);
+        g.startHand();
+        g.jokers = j;
+        g.turn = 0;
+        g.phase = Game.Phase.PLAY;
+        g.players[0].opened = true;
+        g.players[0].arrange(new ArrayList<>(), hand(rack));
+        for (String m : melds) g.table.add(Meld.build(hand(m), j, false, 1, true));
+        return g;
+    }
+
+    @Test public void takeOkeyFromRun() {
+        // the okey stands for red 13
+        Game g = table("R13 R10 Y1", "R11 R12 K7");
+        Tile r13 = g.players[0].hand().stream().filter(x -> x.num == 13).findFirst().get();
+        assertSame(r13, g.okeyTaker(0));
+        assertNotNull(g.discardPenalty(0, r13));
+        int slot = g.players[0].slotOf(r13);
+        assertNull(g.addToMeld(0, r13, 0));
+        assertEquals(3, g.players[0].count());
+        assertTrue(j.isWild(g.players[0].rack[slot]));
+        assertSame(r13, g.table.get(0).tiles.get(2));
+        assertNull(g.okeyTaker(0));
+        // in the middle too, and the false joker is a plain black 7
+        Game k = table("SO Y1", "K6 K7 K8");
+        assertNull(k.addToMeld(0, k.okeyTaker(0), 0));
+        assertTrue(k.table.get(0).tiles.get(1).fake);
+    }
+
+    @Test public void takeOkeyFromSetNeedsFourTiles() {
+        Game g = table("R12 K12 Y1", "Y12 B12 K7");
+        assertNull(g.okeyTaker(0)); // could be red or black
+        assertEquals(2, g.quickAdd(0)); // the first completes the four, the second takes the okey
+        assertEquals(2, g.players[0].count());
+        assertEquals(4, g.table.get(0).tiles.size());
+        for (Tile t : g.table.get(0).tiles) assertFalse(j.isWild(t));
+        assertTrue(g.players[0].hand().stream().anyMatch(j::isWild));
+    }
+
+    @Test public void takeOkeyFromPairAndLimits() {
+        Game g = table("R5 Y1", "R5 K7");
+        assertNull(g.addToMeld(0, g.okeyTaker(0), 0));
+        assertNotNull(Meld.build(g.table.get(0).tiles, j, false, 0, true));
+        // two okeys as a pair stand for nothing; an okey is never swapped for an okey
+        assertNull(table("SO R5", "K7 K7").okeyTaker(0));
+        assertNull(table("K7 R5", "R11 R12 K7").okeyTaker(0));
+        // not before opening
+        Game n = table("R13 Y1", "R11 R12 K7");
+        n.players[0].opened = false;
+        assertNotNull(n.addToMeld(0, n.okeyTaker(0), 0));
+        // with the last tile it is allowed, the okey is then thrown to finish
+        Game last = table("R13", "R11 R12 K7");
+        assertNull(last.addToMeld(0, last.okeyTaker(0), 0));
+        assertNull(last.discard(0, last.players[0].hand().get(0)));
+        assertTrue(last.last.okey);
+    }
+
     @Test public void realizeRandomHands() {
         java.util.Random rnd = new java.util.Random(7);
         for (int i = 0; i < 3000; i++) {
@@ -119,9 +178,12 @@ public class EngineTest {
         long maxStep = 0, t0 = System.nanoTime();
         int wins = 0, draws = 0, hands = 0, openedSum = 0, quickAdded = 0, saves = 0, partnerZero = 0;
         Bot hinter = new Bot(2, 77);
+        int[] okeysTaken = {0};
+        Game.Listener counter = e -> { if (e.type == Game.EvType.TAKE_OKEY) okeysTaken[0]++; };
         for (int s = from; s < from + games; s++) {
             Game g = new Game(mode, new String[]{"A", "B", "C", "D"}, 3, 20, s, partners, doubling);
             Bot[] bots = {new Bot(2, s), new Bot(1, s + 1), new Bot(0, s + 2), new Bot(2, s + 3)};
+            g.setListener(counter);
             g.startHand();
             int guard = 0;
             while (g.phase != Game.Phase.GAME_OVER && guard++ < 100000) {
@@ -131,6 +193,7 @@ public class EngineTest {
                     Game loaded = Game.load(sv, s * 31L + guard);
                     assertEquals(sv, loaded.save());
                     g = loaded;
+                    g.setListener(counter);
                     saves++;
                     checkTiles(g);
                 }
@@ -187,12 +250,13 @@ public class EngineTest {
                 assertEquals(g.humanWon(), g.teamTotal(0) < g.teamTotal(1));
             } else if (!g.classic()) assertEquals(g.humanWon(), g.ranking()[0] == 0);
         }
-        System.out.printf("%s%s%s: %d games, %d hands (%d won, %d stock out), opened/hand %.2f, quick-added %d, saves %d, max bot step %.1f ms, total %.1f s%n",
-                mode, partners ? " eşli" : "", doubling ? " katlamalı" : "", games, hands, wins, draws, openedSum / (double) hands, quickAdded, saves,
+        System.out.printf("%s%s%s: %d games, %d hands (%d won, %d stock out), opened/hand %.2f, quick-added %d, okeys taken %d, saves %d, max bot step %.1f ms, total %.1f s%n",
+                mode, partners ? " eşli" : "", doubling ? " katlamalı" : "", games, hands, wins, draws, openedSum / (double) hands, quickAdded, okeysTaken[0], saves,
                 maxStep / 1e6, (System.nanoTime() - t0) / 1e9);
         assertTrue(saves > games);
         if (partners) assertTrue("partner scoring never checked", partnerZero > 0);
         if (mode == Game.Mode.YUZBIR) assertTrue("quickAdd never used", quickAdded > 0);
+        assertEquals("okeys taken off the table", mode == Game.Mode.YUZBIR, okeysTaken[0] > 0);
         // 101 leaves only 20 tiles in the pile: many hands end with it empty
         // katlamalı: every opening has to beat the last one, so fewer players open and more hands run dry
         assertTrue("too many draws", mode == Game.Mode.CLASSIC ? wins > draws * 5 : doubling ? wins * 6 > hands : wins * 4 > hands); // about 1 in 3 is normal

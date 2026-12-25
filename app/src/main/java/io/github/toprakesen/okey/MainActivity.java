@@ -90,7 +90,8 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (demo != null) {
             this.demo = true;
             startGame(demo.startsWith("101") ? Game.Mode.YUZBIR : Game.Mode.CLASSIC, demo.contains("esli"));
-            gameView.setAutoplay(true, demo.endsWith("el"));
+            if (demo.endsWith("okey")) gameView.skipToOkey();
+            else gameView.setAutoplay(true, demo.endsWith("el"));
         }
     }
 
@@ -748,6 +749,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             + "ya da en az 5 çift koymalısın. 1-2-3 geçerli, 12-13-1 değil.\n"
             + "• Açtıktan sonra yeni per koyabilir, yerdeki perlere taş işleyebilirsin (taşı pere sürükle).\n"
             + "• Soldaki taşı ancak aynı el yere koyacaksan alabilirsin; açmadıysan o taşla birlikte açman gerekir.\n"
+            + "• Yerdeki bir perde okey hangi taşın yerine geçiyorsa, açtıktan sonra o taşı koyup okeyi alabilirsin. Okeyi hemen kullanabilir ya da saklayabilirsin. Aynı sayılı perlerde per dört taş olmadan okey alınmaz.\n"
             + "• İşlenebilecek bir taşı ya da okeyi atmak 101 ceza puanıdır.\n"
             + "• Son taşını atan eli bitirir: -101 yazar. Açanlar elindeki taşların toplamını, açamayanlar 202 ceza yer. "
             + "Okey atarak bitiş ve çiftten açanlar için cezalar iki katına çıkar. Elde kalan okey 101 sayılır.\n"
@@ -763,7 +765,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             + "KISAYOLLAR\n"
             + "• Seri Diz perleri, Çift Diz çiftleri yan yana dizer. Taşları ıstakada sürükleyerek de dizebilirsin.\n"
             + "• Okeye iki kez dokunmak ya da Okeyi Çevir düğmesi onu ters çevirir; okey sürükleyerek atılır.\n"
-            + "• Yeşil çerçeveli, oklu taşlar işlektir: yerdeki bir pere eklenebilir.\n"
+            + "• Yeşil çerçeveli, oklu taşlar işlektir: yerdeki bir pere eklenebilir. Altın çerçeveli taşla yerdeki okey alınır.\n"
             + "• Bir taşa iki kez dokunmak onu atar. Desteye ya da soldaki taşa dokunmak çeker.\n"
             + "• Ayarlardan hamle süresi seçersen, süre dolunca taş senin yerine çekilip atılır (yalnız masa ekrandayken sayar).\n"
             + "• İpucu ne yapman gerektiğini söyler; atılacak taşı da seçer.\n"

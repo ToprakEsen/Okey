@@ -17,13 +17,15 @@ public final class Game {
     public enum Mode { CLASSIC, YUZBIR }
     public enum Phase { DRAW, PLAY, HAND_OVER, GAME_OVER }
 
-    public enum EvType { DEAL, DRAW_STOCK, TAKE_DISCARD, RETURN_DISCARD, DISCARD, SHOW, OPEN, MELD, ADD, PENALTY, HAND_END }
+    public enum EvType { DEAL, DRAW_STOCK, TAKE_DISCARD, RETURN_DISCARD, DISCARD, SHOW, OPEN, MELD, ADD, TAKE_OKEY, PENALTY, HAND_END }
 
     public static final class Event {
         public final EvType type;
         public final int player;
         public final Tile tile;
         public final String text;
+        /** TAKE_OKEY: where on the table the okey was. */
+        public int meld = -1, pos = -1;
 
         Event(EvType type, int player, Tile tile, String text) {
             this.type = type; this.player = player; this.tile = tile; this.text = text;
@@ -264,7 +266,19 @@ public final class Game {
 
     public boolean fitsTable(Tile t) {
         for (Meld m : table) if (m.canAdd(t, jokers) != 0) return true;
+        return takesOkey(t);
+    }
+
+    /** 101: does an okey on the table stand for this tile, so that the tile can be swapped for it? */
+    public boolean takesOkey(Tile t) {
+        for (Meld m : table) if (m.okeyFor(t, jokers) >= 0) return true;
         return false;
+    }
+
+    /** 101: a tile in this hand that can be swapped for an okey on the table, or null. */
+    public Tile okeyTaker(int p) {
+        if (!classic()) for (Tile t : players[p].hand()) if (takesOkey(t)) return t;
+        return null;
     }
 
     // ------------------------------------------------------------------ discarding / finishing
@@ -308,6 +322,7 @@ public final class Game {
     public String discardPenalty(int p, Tile t) {
         if (classic() || players[p].count() == 1) return null;
         if (jokers.isWild(t)) return "Okeyi atmak 101 ceza puanı.";
+        if (takesOkey(t)) return "Bu taşla yerdeki okey alınabilir; atmak 101 ceza puanı.";
         if (fitsTable(t)) return "Bu taş yerdeki bir pere işlenebilir; atmak 101 ceza puanı.";
         return null;
     }
@@ -441,6 +456,7 @@ public final class Game {
         return null;
     }
 
+    /** Adds the tile to a meld; if an okey stands there for this very tile, the player gets the okey instead. */
     public String addToMeld(int p, Tile t, int meldIndex) {
         String e = checkTurn(p, Phase.PLAY);
         if (e != null) return e;
@@ -450,6 +466,21 @@ public final class Game {
         if (!pl.has(t)) return "Bu taş elinde değil.";
         if (meldIndex < 0 || meldIndex >= table.size()) return "Per yok.";
         Meld m = table.get(meldIndex);
+        int pos = m.okeyFor(t, jokers);
+        if (pos >= 0) {
+            int slot = pl.slotOf(t);
+            Tile okey = m.takeOkey(t, jokers);
+            pl.remove(t);
+            pl.add(okey, slot);
+            if (t == mustUse) mustUse = null;
+            if (listener != null) {
+                Event ev = new Event(EvType.TAKE_OKEY, p, okey, pl.name + " yerdeki okeyi aldı");
+                ev.meld = meldIndex;
+                ev.pos = pos;
+                listener.onEvent(ev);
+            }
+            return null;
+        }
         if (m.canAdd(t, jokers) == 0) return "Bu taş bu pere işlenemez.";
         if (pl.count() <= 1) return "Son taşını atarak bitirmelisin.";
         m.add(t, jokers);
@@ -469,20 +500,23 @@ public final class Game {
 
     /**
      * 101 "hızlı işle": adds every tile that fits a meld on the table, again and again (an added tile
-     * can make room for the next: 6 then 5), keeping one tile to discard. Okeys stay in hand.
+     * can make room for the next: 6 then 5), keeping one tile to discard. Tiles an okey on the table
+     * stands for are swapped for it. Okeys stay in hand.
      * Returns how many tiles were added, or -1 with nothing done when it is not allowed now.
      */
     public int quickAdd(int p) {
         if (classic() || checkTurn(p, Phase.PLAY) != null || !players[p].opened) return -1;
         int added = 0;
         boolean progress = true;
-        while (progress && players[p].count() > 1) {
+        while (progress) {
             progress = false;
             for (Tile t : players[p].hand()) {
-                if (players[p].count() <= 1) break;
                 if (jokers.isWild(t)) continue;
+                boolean swap = takesOkey(t);
+                if (!swap && players[p].count() <= 1) break;
                 for (int i = 0; i < table.size(); i++) {
-                    if (table.get(i).canAdd(t, jokers) != 0 && addToMeld(p, t, i) == null) {
+                    Meld m = table.get(i);
+                    if ((swap ? m.okeyFor(t, jokers) >= 0 : m.canAdd(t, jokers) != 0) && addToMeld(p, t, i) == null) {
                         added++;
                         progress = true;
                         break;

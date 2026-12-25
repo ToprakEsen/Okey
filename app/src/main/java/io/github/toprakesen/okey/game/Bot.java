@@ -85,9 +85,10 @@ public final class Bot {
                 for (List<Tile> m : g.moreMelds(p))
                     if (g.layMeld(p, m) == null) did = true;
                 for (Tile t : pl.hand()) {
-                    if (pl.count() <= 1) break;
+                    boolean swap = g.takesOkey(t); // an okey for a plain tile: always worth it
+                    if (!swap && pl.count() <= 1) break;
                     for (int i = 0; i < g.table.size(); i++)
-                        if (g.table.get(i).canAdd(t, g.jokers) != 0 && g.addToMeld(p, t, i) == null) { did = true; break; }
+                        if ((swap ? g.table.get(i).okeyFor(t, g.jokers) >= 0 : g.table.get(i).canAdd(t, g.jokers) != 0) && g.addToMeld(p, t, i) == null) { did = true; break; }
                 }
                 if (!did) break;
             }

@@ -138,6 +138,32 @@ public final class Meld {
         return 0;
     }
 
+    /**
+     * Position of the okey this tile could take the place of, or -1. In a set the okey stands for a known
+     * colour only once there are four tiles; with three it could be either missing colour.
+     */
+    public int okeyFor(Tile t, Jokers j) {
+        if (j.isWild(t)) return -1;
+        int at = -1;
+        if (kind == RUN) {
+            at = j.c(t) == color ? j.n(t) - start : -1;
+            if (at >= tiles.size()) at = -1;
+        } else if (kind == SET ? tiles.size() == 4 && j.n(t) == num && !setColors[j.c(t)] : j.c(t) == color && j.n(t) == num) {
+            int wild = 0;
+            for (int i = 0; i < tiles.size(); i++) if (j.isWild(tiles.get(i))) { at = i; wild++; }
+            if (wild == tiles.size()) at = -1; // two okeys as a pair stand for nothing in particular
+        }
+        return at >= 0 && j.isWild(tiles.get(at)) ? at : -1;
+    }
+
+    /** Puts the tile in the okey's place and returns the okey (okeyFor must not be -1). */
+    public Tile takeOkey(Tile t, Jokers j) {
+        int at = okeyFor(t, j);
+        if (at < 0) throw new IllegalArgumentException("no okey for this tile");
+        if (kind == SET) setColors[j.c(t)] = true;
+        return tiles.set(at, t);
+    }
+
     /** Rebuilds a meld exactly as it was saved (see Game.save). */
     static Meld restore(int kind, int owner, int color, int start, int end, int num, List<Tile> tiles, Jokers j) {
         Meld m = new Meld(kind, owner);

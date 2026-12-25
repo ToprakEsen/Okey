@@ -524,6 +524,7 @@ final class GameView extends View implements Game.Listener {
         if (g.mustUse != null) return "Aldığın taşı bu el yere koymalısın (Aç / Per Aç / perlere sürükle)";
         int bar = g.pointsBar(0);
         if (!me.opened) return openValue >= bar ? "Açabilirsin: " + openValue + " puan hazır" : "Elindeki perler: " + Math.max(openValue, 0) + " / " + bar + " · bir taş at";
+        if (me.opened && g.okeyTaker(0) != null) return "Altın işaretli taşla yerdeki okeyi alabilirsin: Hızlı İşle ya da pere sürükle";
         return g.fittingTiles(0).isEmpty() ? "Per açabilir ya da bir taş atabilirsin"
                 : "Yeşil taşlar işlenebilir: Hızlı İşle ya da pere sürükle · sonra bir taş at";
     }
@@ -571,7 +572,7 @@ final class GameView extends View implements Game.Listener {
         }
         // 101: tiles that fit a meld on the table are marked (also a warning: discarding one costs 101)
         Set<Tile> islek = new HashSet<>(g.fittingTiles(0));
-        List<RectF> marks = new ArrayList<>(); // drawn last, so a neighbour does not cover the glow
+        List<RectF> marks = new ArrayList<>(), okeyMarks = new ArrayList<>(); // drawn last, so a neighbour does not cover the glow
         for (int i = 0; i < Player.SLOTS; i++) {
             Tile t = me.rack[i];
             if (t == null || hidden.contains(t.id)) continue;
@@ -582,9 +583,10 @@ final class GameView extends View implements Game.Listener {
             boolean must = t == g.mustUse;
             if (g.jokers.isWild(t) && !must) drawOkey(c, tmp, t, sel);
             else art.face(c, tmp, t, g.jokers, must, sel, 1f);
-            if (islek.contains(t) && !sel) { tmp2.set(tmp); marks.add(new RectF(tmp2)); }
+            if (islek.contains(t) && !sel) (g.takesOkey(t) ? okeyMarks : marks).add(new RectF(tmp));
         }
-        for (RectF m : marks) art.islekMark(c, m, pulse);
+        for (RectF m : marks) art.islekMark(c, m, pulse, false);
+        for (RectF m : okeyMarks) art.islekMark(c, m, pulse, true);
     }
 
     private void drawFlies(Canvas c, long now) {
@@ -644,7 +646,7 @@ final class GameView extends View implements Game.Listener {
                     buttons.add(new Btn(openValue >= 0 ? "Aç (" + openValue + ")" : "Aç", openValue >= g.pointsBar(0), this::openRuns));
                     buttons.add(new Btn("Çift Aç", pairsReady, this::openPairs));
                 } else {
-                    int fit = me.count() > 1 ? g.fittingTiles(0).size() : 0;
+                    int fit = me.count() > 1 ? g.fittingTiles(0).size() : g.okeyTaker(0) != null ? 1 : 0;
                     if (fit > 0) buttons.add(new Btn("Hızlı İşle (" + fit + ")", true, this::quickAdd));
                     buttons.add(new Btn(selected.size() >= 2 ? "Seçileni Aç" : "Per Aç", false, this::layMelds));
                 }
@@ -700,9 +702,12 @@ final class GameView extends View implements Game.Listener {
         c.drawText(b.label, r.centerX(), r.bottom - r.height() * 0.12f + push, text);
     }
 
-    private boolean hasOkey() {
-        for (Tile t : g.players[0].rack) if (t != null && g.jokers.isWild(t)) return true;
-        return false;
+    private boolean hasOkey() { return okeys() > 0; }
+
+    private int okeys() {
+        int n = 0;
+        for (Tile t : g.players[0].rack) if (t != null && g.jokers.isWild(t)) n++;
+        return n;
     }
 
     /** Turns the okey on the rack over, like players do at a real table. */
@@ -825,10 +830,10 @@ final class GameView extends View implements Game.Listener {
     }
 
     private void quickAdd() {
-        int n = g.quickAdd(0);
+        int had = okeys(), n = g.quickAdd(0);
         if (n < 0) { host.toast("Şu an işleyemezsin."); return; }
         if (n == 0) { host.toast("İşlenecek taş yok."); return; }
-        showBanner(n + " taş işlendi", 0xFF2E7D6A);
+        showBanner(n + " taş işlendi" + (okeys() > had ? ", okeyi aldın!" : ""), 0xFF2E7D6A);
         act(null);
     }
 
@@ -855,7 +860,8 @@ final class GameView extends View implements Game.Listener {
         } else if (!me.opened) {
             if (openValue >= g.pointsBar(0)) s = "açabilirsin: Aç'a bas (" + openValue + " puan)";
             else if (Solver.pairCount(me.hand(), g.jokers) > g.pairsBar(0)) s = "çiftten açabilirsin: Çift Aç'a bas";
-        } else if (me.count() > 1 && !g.fittingTiles(0).isEmpty()) s = "işlenecek taşların var: Hızlı İşle'ye bas";
+        } else if (g.okeyTaker(0) != null) s = tileName(g.okeyTaker(0)) + " taşını perdeki okeyin yerine koy, okey senin olsun";
+        else if (me.count() > 1 && !g.fittingTiles(0).isEmpty()) s = "işlenecek taşların var: Hızlı İşle'ye bas";
         else if (me.count() > 2 && !g.moreMelds(0).isEmpty()) s = "elindeki peri yere koyabilirsin: Per Aç'a bas";
         if (s == null) {
             pick = hintBot.suggestDiscard(g, 0);
@@ -979,6 +985,21 @@ final class GameView extends View implements Game.Listener {
         pump();
     }
 
+    /** Test mode (--es demo 101okey): plays unseen up to a turn where seat 0 can take an okey off the table. */
+    void skipToOkey() {
+        g.setListener(null);
+        bots[0] = new Bot(2, 99);
+        for (int i = 0; i < 4000 && g.phase != Game.Phase.GAME_OVER; i++) {
+            int p = g.turn;
+            if (g.phase == Game.Phase.HAND_OVER) g.nextHand();
+            else if (g.phase == Game.Phase.DRAW) bots[p].draw(g, p);
+            else if (p == 0 && g.players[0].opened && g.mustUse == null && g.okeyTaker(0) != null) break;
+            else bots[p].play(g, p);
+        }
+        g.setListener(this);
+        refresh();
+    }
+
     private boolean autoplay, handOverWhenOpened;
 
     // ------------------------------------------------------------------ game events → animation
@@ -1031,6 +1052,21 @@ final class GameView extends View implements Game.Listener {
                 } else say(e.player, "Açtım!", "Hadi bakalım", "Sıra sizde");
                 sounds.clack();
                 break;
+            case TAKE_OKEY: {
+                RectF from = e.meld < meldTiles.size() && e.pos < meldTiles.get(e.meld).size() ? meldTiles.get(e.meld).get(e.pos) : stockRect;
+                if (e.player == 0) {
+                    int s = g.players[0].slotOf(e.tile);
+                    if (s >= 0) fly(e.tile, true, from.centerX(), from.centerY(), from.width(), slots[s].centerX(), slots[s].centerY(), tw, 0, 450);
+                    showBanner("Yerdeki okeyi aldın!", 0xFFB07F22);
+                    say(g.partners ? 2 : 1 + rnd.nextInt(3), g.partners ? "Süpersin ortak!" : "Okeyi kaptın!");
+                } else {
+                    fly(e.tile, true, from.centerX(), from.centerY(), from.width(), seatX[e.player], seatY[e.player], ptw * 0.6f, 0, 550);
+                    showBanner(e.text, 0xFF2E5F7D);
+                    say(e.player, "Okey benim!", "Bunu alayım");
+                }
+                sounds.clack();
+                break;
+            }
             case MELD:
             case ADD:
                 sounds.clack();
@@ -1038,7 +1074,7 @@ final class GameView extends View implements Game.Listener {
             default:
                 break;
         }
-        if (e.type == Game.EvType.OPEN || e.type == Game.EvType.MELD || e.type == Game.EvType.ADD) {
+        if (e.type == Game.EvType.OPEN || e.type == Game.EvType.MELD || e.type == Game.EvType.ADD || e.type == Game.EvType.TAKE_OKEY) {
             // a tile still flying to a seat may already be on the table: show it there at once
             Set<Integer> onTable = new HashSet<>();
             for (Meld m : g.table) for (Tile t : m.tiles) onTable.add(t.id);
