@@ -794,7 +794,11 @@ final class GameView extends View implements Game.Listener {
             f.wait = mine;
             n++;
         }
+        if (n > 0) sounds.lay(Math.min(n, 12), player == 0 && dragging ? 130 : 300, n > 12 ? 24L * n / 12 : 48, pan(player));
     }
+
+    /** Which side a player is heard from. */
+    private static float pan(int player) { return player == 1 ? 0.6f : player == 3 ? -0.6f : 0; }
 
     private void dropFly(Tile t) {
         for (int i = flies.size() - 1; i >= 0; i--) if (flies.get(i).t == t) flies.remove(i);
@@ -1205,7 +1209,7 @@ final class GameView extends View implements Game.Listener {
         if (lesson != null) return;
         prefs.okeyDown(!prefs.okeyDown());
         flipStart = SystemClock.uptimeMillis();
-        sounds.clack();
+        sounds.rack(140);
         invalidate();
     }
 
@@ -1251,7 +1255,7 @@ final class GameView extends View implements Game.Listener {
 
     private void act(String err) {
         if (err != null) note(err);
-        else { sounds.clack(); selected.clear(); }
+        else selected.clear(); // the sound comes with the game event
         refresh();
     }
 
@@ -1287,7 +1291,7 @@ final class GameView extends View implements Game.Listener {
         Solver.sortPlain(pool, g.jokers);
         me.arrange(groups, pool);
         slideRack();
-        sounds.clack();
+        sounds.sort();
         invalidate();
     }
 
@@ -1300,7 +1304,7 @@ final class GameView extends View implements Game.Listener {
         Solver.sortPlain(rest, g.jokers);
         me.arrange(pairs, rest);
         slideRack();
-        sounds.clack();
+        sounds.sort();
         invalidate();
     }
 
@@ -1525,7 +1529,7 @@ final class GameView extends View implements Game.Listener {
         sparks.clear();
         shuffleStart = SystemClock.uptimeMillis();
         shuffleEnd = autoplay ? shuffleStart : shuffleStart + SHUFFLE;
-        if (!autoplay) for (int d = 80; d < SHUFFLE; d += 170) handler.postDelayed(sounds::clack, d);
+        if (!autoplay) sounds.shuffle();
         long t0 = shuffleEnd + 60;
         int k = 0;
         for (int i = 0; i < Player.SLOTS; i++) {
@@ -1540,6 +1544,7 @@ final class GameView extends View implements Game.Listener {
             k++;
         }
         dealUntil = autoplay ? shuffleStart : t0 + k * 28L + 320;
+        if (!autoplay) sounds.deal(k / 2, t0 + 290 - shuffleStart, 56);
         for (int i = 0; i < Player.SLOTS && !autoplay; i++) {
             Tile t = g.players[0].rack[i];
             if (t != null && g.jokers.isWild(t)) burst(slots[i].centerX(), slots[i].centerY(), dealUntil - shuffleStart);
@@ -1573,7 +1578,7 @@ final class GameView extends View implements Game.Listener {
                         if (g.jokers.isWild(e.tile)) burst(slots[s].centerX(), slots[s].centerY(), suppressFly ? 120 : 260);
                     }
                 } else fly(e.tile, !stock, from.centerX(), from.centerY(), ptw, seatX[e.player], seatY[e.player], ptw * 0.6f, 0, 380);
-                sounds.clack();
+                if (e.player == 0) sounds.rack(suppressFly ? 0 : 270); else sounds.take(330, pan(e.player));
                 break;
             }
             case DISCARD: {
@@ -1584,12 +1589,13 @@ final class GameView extends View implements Game.Listener {
                     Integer s = slotSeen.get(e.tile.id);
                     fly(e.tile, true, s == null ? rack.centerX() : slots[s].centerX(), s == null ? rack.top : slots[s].centerY(), tw, to.centerX(), to.centerY(), ptw, 0, 260);
                 }
-                sounds.clack();
+                // heard when the tile lands
+                sounds.table(e.player != 0 ? 340 : suppressFly ? 110 : 220, e.player == 0 ? 0.3f : pan(e.player));
                 break;
             }
             case SHOW:
                 showBanner(e.text, 0xFF2E7D6A);
-                sounds.clack();
+                sounds.slam(0);
                 break;
             case OPEN:
                 showBanner(e.text, TileArt.seatColor(e.player) == TileArt.GOLD ? 0xFFB07F22 : 0xFF2E5F7D);
@@ -1597,7 +1603,6 @@ final class GameView extends View implements Game.Listener {
                     if (g.partners) say(2, "Aferin ortak!", "Güzel açtın!");
                     else say(1 + rnd.nextInt(3), "Vay, erken açtın!", "Eline sağlık");
                 } else say(e.player, "Açtım!", "Hadi bakalım", "Sıra sizde");
-                sounds.clack();
                 break;
             case TAKE_OKEY: {
                 tableSeen.remove(e.tile.id);
@@ -1614,12 +1619,11 @@ final class GameView extends View implements Game.Listener {
                     showBanner(e.text, 0xFF2E5F7D);
                     say(e.player, "Okey benim!", "Bunu alayım");
                 }
-                sounds.clack();
+                if (e.player == 0) sounds.rack(420); else sounds.take(500, pan(e.player));
                 break;
             }
-            case MELD:
-            case ADD:
-                sounds.clack();
+            case RETURN_DISCARD:
+                sounds.table(0, -0.4f);
                 break;
             default:
                 break;
@@ -1643,7 +1647,8 @@ final class GameView extends View implements Game.Listener {
                 else say(g.partners ? 2 : 1, g.partners ? "Ortak, o işlekti!" : "O taş işlekti!");
                 break;
             case HAND_END: {
-                if (e.player == 0) sounds.chime();
+                if (e.player >= 0) sounds.slam(e.player == 0 && suppressFly ? 0 : 300);
+                if (e.player == 0) sounds.chime(450);
                 final Game.HandResult r = g.last;
                 if (r.winner > 0) say(r.winner, r.okey ? "Okeyle bitirdim!" : "Bitti!", r.okey ? "Okey de benden!" : "Bu el benim!");
                 else if (r.winner == 0) {
@@ -1783,7 +1788,7 @@ final class GameView extends View implements Game.Listener {
                 lastTapTile = t;
                 lastTapTime = now;
                 if (!selected.remove(t)) selected.add(t);
-                sounds.clack();
+                sounds.tap();
                 invalidate();
                 return;
             }
@@ -1852,7 +1857,7 @@ final class GameView extends View implements Game.Listener {
                     me.move(dragSlot, slot);
                     slideRack();
                     haptic();
-                    sounds.clack();
+                    sounds.rack(0);
                 }
                 settle(t);
                 return;

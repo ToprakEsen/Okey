@@ -3,82 +3,105 @@ package io.github.toprakesen.okey;
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.SoundPool;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.Random;
 
-/** Tile clack and a short win chime, synthesised once into the cache folder (no audio assets). */
+/** Recordings of real tiles (CC0, see README): on the wooden rack, on the table, against each other. */
 final class Sounds {
-    private static final int RATE = 22050;
     private final SoundPool pool;
-    private final int clack, chime;
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random rnd = new Random();
+    private final Clip wood, table, tile, slam, shuffle, chime;
     boolean enabled = true;
 
+    /** A few takes of the same sound, so that no two moves in a row sound alike. */
+    private static final class Clip {
+        final int[] ids;
+        int last = -1;
+
+        Clip(int... ids) { this.ids = ids; }
+    }
+
     Sounds(Context c) {
-        pool = new SoundPool.Builder().setMaxStreams(4).setAudioAttributes(new AudioAttributes.Builder()
+        pool = new SoundPool.Builder().setMaxStreams(10).setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
-        clack = load(c, "clack.wav", clackPcm());
-        chime = load(c, "chime.wav", chimePcm());
+        wood = clip(c, R.raw.wood1, R.raw.wood2, R.raw.wood3, R.raw.wood4);
+        table = clip(c, R.raw.table1, R.raw.table2, R.raw.table3, R.raw.table4);
+        tile = clip(c, R.raw.tile1, R.raw.tile2, R.raw.tile3, R.raw.tile4, R.raw.tile5);
+        slam = clip(c, R.raw.slam1, R.raw.slam2);
+        shuffle = clip(c, R.raw.shuffle);
+        chime = clip(c, R.raw.chime);
     }
 
-    void clack() { if (enabled && clack > 0) pool.play(clack, 0.8f, 0.8f, 1, 0, 0.85f + rnd.nextFloat() * 0.3f); }
-
-    void chime() { if (enabled && chime > 0) pool.play(chime, 0.7f, 0.7f, 1, 0, 1f); }
-
-    void release() { pool.release(); }
-
-    private int load(Context c, String name, short[] pcm) {
-        try {
-            File f = new File(c.getCacheDir(), name);
-            if (!f.exists()) writeWav(f, pcm);
-            return pool.load(f.getAbsolutePath(), 1);
-        } catch (IOException e) {
-            return 0;
-        }
+    private Clip clip(Context c, int... res) {
+        int[] ids = new int[res.length];
+        for (int i = 0; i < res.length; i++) ids[i] = pool.load(c, res[i], 1);
+        return new Clip(ids);
     }
 
-    /** A hard, short knock: filtered noise plus two damped resonances. */
-    private static short[] clackPcm() {
-        int n = RATE * 70 / 1000;
-        short[] s = new short[n];
-        Random r = new Random(3);
-        double lp = 0;
+    /** pan: -1 left … 1 right. */
+    private void play(Clip k, float volume, float pan) {
+        if (!enabled) return;
+        int n = k.ids.length, i = rnd.nextInt(n);
+        if (n > 1 && i == k.last) i = (i + 1) % n;
+        k.last = i;
+        float v = volume * (n > 1 ? 0.88f + rnd.nextFloat() * 0.12f : 1f), rate = n > 1 ? 0.96f + rnd.nextFloat() * 0.08f : 1f;
+        pool.play(k.ids[i], v * Math.min(1f, 1f - pan), v * Math.min(1f, 1f + pan), 1, 0, rate);
+    }
+
+    private void later(long ms, Runnable r) { if (ms <= 0) r.run(); else handler.postDelayed(r, ms); }
+
+    /** Two tiles touching, softly: a tile picked out, a key pressed. */
+    void tap() { play(tile, 0.35f, 0); }
+
+    /** A tile put on the rack. */
+    void rack(long delay) { later(delay, () -> play(wood, 0.8f, 0)); }
+
+    /** A rival takes a tile. */
+    void take(long delay, float pan) { later(delay, () -> play(wood, 0.4f, pan)); }
+
+    /** A tile put down on the table. */
+    void table(long delay, float pan) { later(delay, () -> play(table, 0.85f, pan)); }
+
+    /** A tile knocked on the table: the last tile of a hand, the indicator. */
+    void slam(long delay) { later(delay, () -> play(slam, 1f, 0)); }
+
+    private long layEnd;
+
+    /** Melds laid tile by tile, "step" ms apart; tiles added at the same moment queue up instead of sounding at once. */
+    void lay(int n, long delay, long step, float pan) {
+        long now = SystemClock.uptimeMillis(), wait = Math.max(delay, layEnd - now);
+        boolean fresh = wait == delay;
+        layEnd = now + wait + n * step;
         for (int i = 0; i < n; i++) {
-            double t = i / (double) RATE;
-            double env = Math.exp(-t * 90);
-            lp += (r.nextGaussian() - lp) * 0.35;
-            double v = lp * 0.5 + Math.sin(2 * Math.PI * 1850 * t) * 0.5 * Math.exp(-t * 140) + Math.sin(2 * Math.PI * 920 * t) * 0.35;
-            s[i] = (short) Math.max(-32767, Math.min(32767, v * env * 22000));
+            boolean first = i == 0 && fresh;
+            later(wait + i * step, () -> { if (first) play(table, 0.7f, pan); else play(tile, 0.5f, pan); });
         }
-        return s;
     }
 
-    private static short[] chimePcm() {
-        double[] notes = {659.25, 830.61, 987.77, 1318.5};
-        int step = RATE * 110 / 1000, n = step * notes.length + RATE / 2;
-        short[] s = new short[n];
-        for (int k = 0; k < notes.length; k++)
-            for (int i = 0; i + k * step < n; i++) {
-                double t = i / (double) RATE;
-                double v = Math.sin(2 * Math.PI * notes[k] * t) * Math.exp(-t * 5) * 0.22;
-                int idx = i + k * step;
-                s[idx] = (short) Math.max(-32767, Math.min(32767, s[idx] + v * 32767));
-            }
-        return s;
+    /** Tiles pushed together on the rack. */
+    void sort() {
+        for (int i = 0; i < 5; i++) {
+            float v = 0.55f - i * 0.06f;
+            later(40 + i * 48L + rnd.nextInt(16), () -> play(tile, v, 0));
+        }
+        rack(250);
     }
 
-    private static void writeWav(File f, short[] pcm) throws IOException {
-        ByteBuffer b = ByteBuffer.allocate(44 + pcm.length * 2).order(ByteOrder.LITTLE_ENDIAN);
-        b.put("RIFF".getBytes()).putInt(36 + pcm.length * 2).put("WAVE".getBytes());
-        b.put("fmt ".getBytes()).putInt(16).putShort((short) 1).putShort((short) 1).putInt(RATE).putInt(RATE * 2)
-                .putShort((short) 2).putShort((short) 16);
-        b.put("data".getBytes()).putInt(pcm.length * 2);
-        for (short v : pcm) b.putShort(v);
-        try (FileOutputStream o = new FileOutputStream(f)) { o.write(b.array()); }
+    void shuffle() { play(shuffle, 0.8f, 0); }
+
+    /** Tiles dealt onto the rack one after another. */
+    void deal(int n, long delay, long step) {
+        for (int i = 0; i < n; i++) later(delay + i * step + rnd.nextInt(14), () -> play(wood, 0.45f, 0));
     }
+
+    void chime(long delay) { later(delay, () -> play(chime, 0.6f, 0)); }
+
+    /** Nothing that was planned is heard after the table is left. */
+    void hush() { handler.removeCallbacksAndMessages(null); pool.autoPause(); }
+
+    void release() { hush(); pool.release(); }
 }

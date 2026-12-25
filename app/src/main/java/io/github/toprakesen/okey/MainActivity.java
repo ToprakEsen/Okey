@@ -228,6 +228,7 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     @Override protected void onPause() {
         saveGame();
+        sounds.hush();
         super.onPause();
     }
 
@@ -432,7 +433,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     private void onTap(View v, View.OnClickListener l) {
-        v.setOnClickListener(x -> { sounds.clack(); l.onClick(x); });
+        v.setOnClickListener(x -> { sounds.tap(); l.onClick(x); });
     }
 
     /** A game mode: picture, name, one line about it. */
@@ -743,7 +744,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         card.setScaleX(0.92f);
         card.setScaleY(0.92f);
         card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260);
-        if (over && game.humanWon()) sounds.chime();
+        if (over && game.humanWon()) sounds.chime(200);
     }
 
     private static void pop(View v) {
@@ -974,7 +975,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     private void showLessonDone() {
-        sounds.chime();
+        sounds.chime(0);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.addView(title("Tebrikler, ilk elini bitirdin!", 22, 0xFFF4C872));
@@ -1410,7 +1411,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         Switch s = new Switch(this);
         s.setChecked(on);
         s.setContentDescription(name);
-        s.setOnCheckedChangeListener((CompoundButton b, boolean c) -> { onChange.accept(c); sounds.clack(); });
+        s.setOnCheckedChangeListener((CompoundButton b, boolean c) -> { onChange.accept(c); sounds.tap(); });
         row.addView(s);
         row.setOnClickListener(v -> s.toggle());
         return row;
