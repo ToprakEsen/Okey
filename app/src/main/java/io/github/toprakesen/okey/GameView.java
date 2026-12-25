@@ -193,13 +193,14 @@ final class GameView extends View implements Game.Listener {
         seatR = H * 0.052f;
         btnH = H * 0.078f;
 
-        // left of the rack: the pile to take from, under it both sorting keys; right: the pile to discard on
+        // right of the rack: the pile to discard on, under it both sorting keys; left: the pile to take from
         float sbH = Math.min(rackH * 0.27f, H * 0.1f), sbW = Math.min(side - margin, H * 0.19f), sbGap = sbH * 0.1f;
         float sbTop = rack.bottom - sbH * 2 - sbGap;
-        runBtn.set(side / 2 - sbW / 2, sbTop, side / 2 + sbW / 2, sbTop + sbH);
+        float rx = (rack.right + W) / 2;
+        runBtn.set(rx - sbW / 2, sbTop, rx + sbW / 2, sbTop + sbH);
         pairBtn.set(runBtn.left, rack.bottom - sbH, runBtn.right, rack.bottom);
-        setPile(0, (rack.right + W) / 2, rack.centerY() - pth * 0.12f);
-        setPile(3, side / 2, sbTop - pth * 0.36f - pth / 2);
+        setPile(0, rx, sbTop - pth * 0.36f - pth / 2);
+        setPile(3, side / 2, rack.centerY() - pth * 0.12f);
         sideFill.setShader(new LinearGradient(0, 0, 0, sbH, 0xFFA8713C, 0xFF5F3A1A, Shader.TileMode.CLAMP));
         float by = rack.top - btnH - margin * 0.5f;
         goldFill.setShader(new LinearGradient(0, by, 0, by + btnH, 0xFFF8D486, 0xFFD6962E, Shader.TileMode.CLAMP));
@@ -801,7 +802,7 @@ final class GameView extends View implements Game.Listener {
 
     private static final String RUNS = "Seri Diz", PAIRS = "Çift Diz";
 
-    /** Wooden key left of the rack with small tiles showing what it does. */
+    /** Wooden key right of the rack with small tiles showing what it does. */
     private void drawSortButton(Canvas c, Btn b, boolean down) {
         RectF r = b.r;
         float rad = r.height() * 0.2f, push = down ? r.height() * 0.03f : 0;
