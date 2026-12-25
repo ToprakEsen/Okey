@@ -67,6 +67,23 @@ final class Prefs {
     void saveGame(String data, String summary) { sp.edit().putString("save", data).putString("saveSummary", summary).apply(); }
     void clearSave() { sp.edit().remove("save").remove("saveSummary").apply(); }
 
+    /** Günün eli: results (DailyLog), and the day and text of a hand left unfinished. */
+    String daily() { return sp.getString("daily", null); }
+    void daily(String v) { sp.edit().putString("daily", v).apply(); }
+    String dailyDay() { return sp.getString("dailyDay", ""); }
+    String dailySave() { return sp.getString("dailySave", null); }
+    void dailySave(String day, String data) { sp.edit().putString("dailyDay", day).putString("dailySave", data).apply(); }
+
+    /** The tournament (Cup.save) and its game left unfinished. */
+    String cup() { return sp.getString("cup", null); }
+    void cup(String v) { sp.edit().putString("cup", v).apply(); }
+    String cupSave() { return sp.getString("cupSave", null); }
+    void cupSave(String v) { sp.edit().putString("cupSave", v).apply(); }
+
+    /** The first lesson was offered. */
+    boolean lessonOffered() { return sp.getBoolean("lessonOffered", false); }
+    void lessonOffered(boolean v) { sp.edit().putBoolean("lessonOffered", v).apply(); }
+
     boolean sound() { return sp.getBoolean("sound", true); }
     void sound(boolean v) { sp.edit().putBoolean("sound", v).apply(); }
 

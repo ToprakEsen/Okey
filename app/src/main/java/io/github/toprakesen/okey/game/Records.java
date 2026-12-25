@@ -64,6 +64,15 @@ public final class Records {
         return fresh;
     }
 
+    /** Raises a counter to this value (never lowers it). Returns what was just achieved. */
+    public List<Achievement> reach(String key, int value) {
+        List<Achievement> before = achievements();
+        max(key, value);
+        List<Achievement> now = achievements(), fresh = new ArrayList<>();
+        for (int i = 0; i < now.size(); i++) if (now.get(i).done() && !before.get(i).done()) fresh.add(now.get(i));
+        return fresh;
+    }
+
     public List<Achievement> achievements() {
         List<Achievement> l = new ArrayList<>();
         int won = gamesWon();
@@ -79,6 +88,9 @@ public final class Records {
         l.add(new Achievement("El", "Elden", "101'de açtığın sırada eli bitir", st.get("in_one"), 1));
         l.add(new Achievement("150", "Büyük açılış", "101'de en az 150 ile aç", st.get("best_open"), 150));
         l.add(new Achievement("100", "Emektar", "100 el oyna", st.get("hands"), 100));
+        l.add(new Achievement("Kupa", "Kupa sahibi", "Bir turnuva kazan", st.get("cups"), 1));
+        l.add(new Achievement("Gün", "Günün birincisi", "Günün elinde birinci ol", st.get("daily_first"), 1));
+        l.add(new Achievement("7", "Müdavim", "7 gün üst üste günün elini oyna", st.get("daily_streak"), 7));
         return l;
     }
 }

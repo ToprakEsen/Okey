@@ -71,6 +71,8 @@ public final class Game {
     public final int handsTotal, startPoints;
     public int handNo;
     public HandResult last;
+    /** The human's turns of this hand, for the summary afterwards. */
+    public Review review = new Review();
     private final int[] showDelta = new int[4];
     private final Random rnd;
     private Listener listener;
@@ -177,6 +179,8 @@ public final class Game {
         turn = s;
         turnCount = 0;
         phase = Phase.PLAY; // the starter has one tile more and only discards
+        review = new Review();
+        review.begin(this);
         emit(EvType.DEAL, s, null, null);
     }
 
@@ -210,6 +214,7 @@ public final class Game {
         players[p].add(t, slot);
         players[p].acted = true;
         phase = Phase.PLAY;
+        if (p == 0) review.step(this, takeable(0), t);
         emit(EvType.DRAW_STOCK, p, t, null);
         return null;
     }
@@ -229,6 +234,7 @@ public final class Game {
         players[p].acted = true;
         if (!classic()) mustUse = t;
         phase = Phase.PLAY;
+        if (p == 0) review.step(this, null, null);
         emit(EvType.TAKE_DISCARD, p, t, null);
         return null;
     }
@@ -242,6 +248,7 @@ public final class Game {
         discards[prev(p)].add(t);
         mustUse = null;
         phase = Phase.DRAW;
+        if (p == 0) review.undo();
         emit(EvType.RETURN_DISCARD, p, t, null);
         return null;
     }
@@ -294,6 +301,7 @@ public final class Game {
         Player pl = players[p];
         if (!pl.has(t)) return "Bu taş elinde değil.";
         if (mustUse != null) return "Aldığın taşı önce yere koymalısın (ya da geri bırak).";
+        if (p == 0) review.discarded(t);
 
         if (classic()) {
             pl.remove(t);
@@ -306,8 +314,8 @@ public final class Game {
 
         boolean finishing = pl.count() == 1;
         if (!finishing) {
-            if (jokers.isWild(t)) penalty(p, "okey attı");
-            else if (fitsTable(t)) penalty(p, "işlek taş attı");
+            if (jokers.isWild(t)) penalty(p, "okey attı", t);
+            else if (fitsTable(t)) penalty(p, "işlek taş attı", t);
         }
         pl.remove(t);
         discards[p].add(t);
@@ -318,7 +326,8 @@ public final class Game {
         return null;
     }
 
-    private void penalty(int p, String why) {
+    private void penalty(int p, String why, Tile t) {
+        if (p == 0) review.penalty(t);
         players[p].handPenalty += 101;
         emit(EvType.PENALTY, p, null, told(p, why) + ": +101 ceza");
     }
@@ -424,6 +433,7 @@ public final class Game {
         pl.opened = true;
         pl.openTurn = turnCount;
         pl.openPoints = total;
+        if (p == 0) review.opened(total, false);
         emit(EvType.OPEN, p, null, told(p, total + " ile açtı"));
         return null;
     }
@@ -445,6 +455,7 @@ public final class Game {
         pl.opened = pl.pairsOpened = true;
         pl.openTurn = turnCount;
         pl.openPairs = groups.size();
+        if (p == 0) review.opened(groups.size(), true);
         emit(EvType.OPEN, p, null, told(p, groups.size() + " çiftle açtı"));
         return null;
     }
@@ -493,7 +504,7 @@ public final class Game {
             Integer by = okeyBy.remove(okey.id);
             int from = by != null ? by : m.owner;
             // taking back your own (or, eşli, your partner's) okey costs nobody anything
-            if (okeyPenalty && from != p && !(partners && from == partner(p))) penalty(from, "okeyini kaptırdı");
+            if (okeyPenalty && from != p && !(partners && from == partner(p))) penalty(from, "okeyini kaptırdı", null);
             return null;
         }
         if (m.canAdd(t, jokers) == 0) return "Bu taş bu pere işlenemez.";
@@ -713,6 +724,7 @@ public final class Game {
             for (Player p : players) if (p.total <= 0) over = true;
         } else over = handNo >= handsTotal;
         r.gameOver = over;
+        review.end(this, r.winner);
         r.ranking = ranking();
         last = r;
         phase = over ? Phase.GAME_OVER : Phase.HAND_OVER;
@@ -840,6 +852,7 @@ public final class Game {
                         Integer.parseInt(f[4]), Integer.parseInt(f[5]), tiles(f[6], all), g.jokers));
             }
             if ((g.phase == Phase.DRAW || g.phase == Phase.PLAY) && g.jokers == null) throw new IllegalArgumentException("no indicator");
+            if (g.jokers != null) g.review.begin(g); // the turns before the break are not known
             return g;
         } catch (RuntimeException e) {
             throw new IllegalArgumentException("bad save: " + e, e);

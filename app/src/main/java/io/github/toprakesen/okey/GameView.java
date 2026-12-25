@@ -27,8 +27,10 @@ import java.util.Set;
 
 import io.github.toprakesen.okey.game.Bot;
 import io.github.toprakesen.okey.game.Game;
+import io.github.toprakesen.okey.game.Lesson;
 import io.github.toprakesen.okey.game.Meld;
 import io.github.toprakesen.okey.game.Player;
+import io.github.toprakesen.okey.game.Rivals;
 import io.github.toprakesen.okey.game.Solver;
 import io.github.toprakesen.okey.game.Tile;
 
@@ -53,6 +55,10 @@ final class GameView extends View implements Game.Listener {
     private final Bot[] bots = new Bot[4];
     private final Bot hintBot = new Bot(2, 4242);
     private final Host host;
+    /** Shown in the corner instead of the kind of game ("Günün eli", "Yarı final"). */
+    String tag;
+    /** The first lesson: says what to do next and lets nothing else happen. */
+    private Lesson lesson;
     private final Prefs prefs;
     private final Sounds sounds;
     private final TileArt art = new TileArt();
@@ -133,7 +139,7 @@ final class GameView extends View implements Game.Listener {
     private final List<RectF> meldBoxes = new ArrayList<>();
     private final List<List<RectF>> meldTiles = new ArrayList<>();
 
-    GameView(Context c, Game game, int level, Host host, Prefs prefs, Sounds sounds) {
+    GameView(Context c, Game game, int level, long seed, Host host, Prefs prefs, Sounds sounds) {
         super(c);
         this.g = game;
         this.host = host;
@@ -143,8 +149,7 @@ final class GameView extends View implements Game.Listener {
         art.big = prefs.bigTiles();
         turnLimit = prefs.turnSeconds() * 1000L;
         turnLeft = turnLimit;
-        long seed = System.nanoTime();
-        for (int i = 1; i < 4; i++) bots[i] = new Bot(level, seed + i);
+        for (int i = 1; i < 4; i++) bots[i] = new Bot(level, seed + i, Rivals.styleOf(g.players[i].name));
         for (int i = 0; i < Player.SLOTS; i++) slots[i] = new RectF();
         for (int i = 0; i < 4; i++) piles[i] = new RectF();
         text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -157,10 +162,20 @@ final class GameView extends View implements Game.Listener {
 
     /** A new game deals the first hand; a saved one carries on where it was left. */
     void start() {
-        if (g.handNo == 0) g.startHand();
+        if (lesson != null) dealShown();
+        else if (g.handNo == 0) g.startHand();
         else if (g.phase == Game.Phase.HAND_OVER) g.nextHand();
         refresh();
         if (turnLimit > 0) { lastTick = SystemClock.uptimeMillis(); handler.post(clock); }
+    }
+
+    void teach(Lesson l) { lesson = l; }
+
+    /** Does the lesson allow this now? Otherwise it says what comes first. */
+    private boolean may(Lesson.Act a, Tile t) {
+        if (lesson == null || lesson.allows(a, t)) return true;
+        note(lesson.step == Lesson.Step.WATCH ? "Önce rakipler oynasın." : "Önce: " + lesson.title());
+        return false;
     }
 
     void stop() {
@@ -255,14 +270,16 @@ final class GameView extends View implements Game.Listener {
         for (int p = 0; p < 4; p++) drawPile(c, p, pulse);
         if (!g.classic()) drawMelds(c);
         else drawFinishZone(c);
-        drawStatus(c, now);
         layoutButtons();
+        if (gaugeShown()) drawGauge(c); else gauge.setEmpty();
+        drawStatus(c, now);
         for (Btn b : buttons) drawButton(c, b);
         drawRack(c, pulse);
         art.moving = true; drawFlies(c, now); art.moving = false;
         if (now < shuffleEnd) drawShuffle(c, now);
         if (dragging && dragTile != null) drawHeld(c, now);
         drawSparks(c, now);
+        if (lesson != null) drawGuide(c, now);
         for (int s = 1; s < 4; s++) drawBubble(c, s, now);
         drawBanner(c, now);
         // keep the turn pulse and animations moving
@@ -322,7 +339,7 @@ final class GameView extends View implements Game.Listener {
             c.drawRoundRect(tmp, tw * 0.18f + g2, tw * 0.18f + g2, fill);
         }
         tmp.set(x - w / 2, y - h / 2, x + w / 2, y + h / 2);
-        if (src == Src.STOCK || (src == Src.RACK && prefs.okeyDown() && g.jokers.isWild(dragTile))) art.back(c, tmp, 1f);
+        if (src == Src.STOCK || (src == Src.RACK && okeyDown() && g.jokers.isWild(dragTile))) art.back(c, tmp, 1f);
         else art.face(c, tmp, dragTile, g.jokers, g.jokers.isWild(dragTile), false, 1f);
         c.restore();
     }
@@ -332,7 +349,7 @@ final class GameView extends View implements Game.Listener {
         int s = g.players[0].slotOf(t);
         if (s < 0) return;
         dropFly(t);
-        fly(t, !(prefs.okeyDown() && g.jokers.isWild(t)), heldX(), heldY(), tw * 1.1f, slots[s].centerX(), slots[s].centerY(), slots[s].width(), 0, 150);
+        fly(t, !(okeyDown() && g.jokers.isWild(t)), heldX(), heldY(), tw * 1.1f, slots[s].centerX(), slots[s].centerY(), slots[s].width(), 0, 150);
     }
 
     /** Golden sparks around an okey: x, y, direction, distance, size, start. */
@@ -393,7 +410,7 @@ final class GameView extends View implements Game.Listener {
         c.drawRoundRect(scoreBtn, scoreBtn.height() * 0.3f, scoreBtn.height() * 0.3f, fill);
         text.setColor(0xFFFFFFFF);
         text.setTextAlign(Paint.Align.CENTER);
-        String top = g.classic() ? "Klasik" : (g.partners ? "Eşli" : "101") + (g.doubling ? " katlamalı" : "") + " · El " + g.handNo + "/" + g.handsTotal;
+        String top = g.classic() ? tag != null ? tag : "Klasik" : (tag != null ? tag : g.partners ? "Eşli" : "101") + (g.doubling ? " katlamalı" : "") + " · El " + g.handNo + "/" + g.handsTotal;
         String bottom = g.classic() ? g.players[0].total + " puan"
                 : g.partners ? "Biz " + g.teamTotal(0) + " · Onlar " + g.teamTotal(1) : g.players[0].total + " ceza";
         fitText(top, scoreBtn.width() * 0.9f, scoreBtn.height() * 0.3f);
@@ -533,7 +550,7 @@ final class GameView extends View implements Game.Listener {
                 tmp.offset(i * ptw * 0.05f, i * ptw * 0.05f);
                 art.back(c, tmp, 1f);
             }
-            if (myDraw() && now >= dealUntil) glow(c, stockRect, pulse);
+            if (myDraw() && now >= dealUntil && (lesson == null || lesson.step != Lesson.Step.SORT)) glow(c, stockRect, pulse);
         } else {
             dash.setColor(0x44FFFFFF);
             dash.setStrokeWidth(dp * 1.5f);
@@ -791,7 +808,7 @@ final class GameView extends View implements Game.Listener {
             Integer from = t == null ? null : slotSeen.get(t.id);
             if (from == null || from == i) continue;
             dropFly(t);
-            fly(t, !(prefs.okeyDown() && g.jokers.isWild(t)), slots[from].centerX(), slots[from].centerY(), slots[from].width(), slots[i].centerX(), slots[i].centerY(), slots[i].width(), 0, 240);
+            fly(t, !(okeyDown() && g.jokers.isWild(t)), slots[from].centerX(), slots[from].centerY(), slots[from].width(), slots[i].centerX(), slots[i].centerY(), slots[i].width(), 0, 240);
         }
     }
     private int meldAt(float x, float y) {
@@ -812,17 +829,156 @@ final class GameView extends View implements Game.Listener {
         }
         Player me = g.players[0];
         if (g.mustUse != null) return "Aldığın taşı bu el yere koymalısın (Aç / Per Aç / perlere sürükle)";
-        int bar = g.pointsBar(0);
-        if (!me.opened) return openValue >= bar ? "Açabilirsin: " + openValue + " puan hazır" : "Elindeki perler: " + Math.max(openValue, 0) + " / " + bar + " · bir taş at";
-        if (me.opened && g.okeyTaker(0) != null) return "Altın işaretli taşla yerdeki okeyi alabilirsin: Hızlı İşle ya da pere sürükle";
+        if (!me.opened) return openValue >= g.pointsBar(0) ? "Elini açabilirsin ya da bir taş at" : "Bir taş at: sağdaki alana sürükle ya da iki kez dokun";
+        if (g.okeyTaker(0) != null) return "Altın işaretli taşla yerdeki okeyi alabilirsin: Hızlı İşle ya da pere sürükle";
         return g.fittingTiles(0).isEmpty() ? "Per açabilir ya da bir taş atabilirsin"
                 : "Yeşil taşlar işlenebilir: Hızlı İşle ya da pere sürükle · sonra bir taş at";
     }
 
+    // ------------------------------------------------------------------ what the hand is worth
+
+    private final RectF gauge = new RectF();
+    private Set<Tile> gaugeHand;
+    private int gaugeValue;
+
+    /** 101, until the hand is opened: points of the melds in hand, always in the same place, whoever plays. */
+    private boolean gaugeShown() {
+        return !g.classic() && lesson == null && !dealing() && !g.players[0].opened && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY);
+    }
+
+    private void drawGauge(Canvas c) {
+        Set<Tile> hand = new HashSet<>(g.players[0].hand());
+        if (!hand.equals(gaugeHand)) { // only when the tiles changed: the search is not free
+            gaugeHand = hand;
+            gaugeValue = Math.max(0, g.bestOpeningValue(0));
+        }
+        int bar = g.pointsBar(0);
+        boolean ready = gaugeValue >= bar;
+        float h = btnH * 0.66f, pad = h * 0.42f, big = h * 0.6f, small = h * 0.42f;
+        String label = "Elin", value = Integer.toString(gaugeValue), of = " / " + bar;
+        text.setTextAlign(Paint.Align.LEFT);
+        text.setTextSize(small);
+        float lw = text.measureText(label) + h * 0.22f, ow = text.measureText(of);
+        text.setTextSize(big);
+        float vw = Math.max(text.measureText(value), text.measureText("000")); // the width stays while the number changes
+        gauge.set(rack.left, statusY - h / 2, rack.left + pad * 2 + lw + vw + ow, statusY + h / 2);
+        float rad = h * 0.3f, base = gauge.top + h * 0.62f;
+        fill.setColor(ready ? 0xE61F7A4D : 0x66000000);
+        c.drawRoundRect(gauge, rad, rad, fill);
+        float x = gauge.left + pad;
+        text.setTextSize(small);
+        text.setColor(0xCCFFFFFF);
+        c.drawText(label, x, base, text);
+        c.drawText(of, x + lw + vw, base, text);
+        text.setTextSize(big);
+        text.setColor(ready ? 0xFFFFFFFF : TileArt.GOLD);
+        c.drawText(value, x + lw + vw - text.measureText(value), base, text);
+        // how far it is to the opening
+        float th2 = h * 0.09f, y = gauge.bottom - h * 0.2f, full = gauge.width() - pad * 2;
+        fill.setColor(0x33FFFFFF);
+        tmp.set(x, y, x + full, y + th2);
+        c.drawRoundRect(tmp, th2, th2, fill);
+        if (gaugeValue > 0) {
+            fill.setColor(ready ? 0xFFFFFFFF : TileArt.GOLD);
+            tmp.right = x + full * Math.min(1f, gaugeValue / (float) bar);
+            c.drawRoundRect(tmp, th2, th2, fill);
+        }
+    }
+
+    // ------------------------------------------------------------------ the lesson
+
+    private final RectF coach = new RectF();
+    private String coachText;
+    private android.text.StaticLayout coachLines;
+
+    /** Card above the rack: which step this is, what to do and why. */
+    private void drawCoach(Canvas c) {
+        String title = lesson.title(), about = lesson.text();
+        if (about.isEmpty()) return;
+        fill.setColor(0xF2FFF3DC);
+        float rad = coach.height() * 0.2f;
+        c.drawRoundRect(coach, rad, rad, fill);
+        float r = coach.height() * 0.24f, x = coach.left + coach.height() * 0.42f;
+        fill.setColor(0xFF1F6F5C);
+        c.drawCircle(x, coach.centerY() - r * 0.3f, r, fill);
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTextSize(r * 1.1f);
+        text.setColor(0xFFFFFFFF);
+        c.drawText(Integer.toString(lesson.number()), x, coach.centerY() + r * 0.1f, text);
+        text.setTextSize(r * 0.62f);
+        text.setColor(0xFF6B5A3C);
+        c.drawText(lesson.number() + " / " + Lesson.COUNT, x, coach.centerY() + r * 1.45f, text);
+        float left = coach.left + coach.height() * 0.84f, size = coach.height() * 0.2f;
+        text.setTextAlign(Paint.Align.LEFT);
+        text.setTextSize(size * 1.12f);
+        text.setColor(0xFF2A1B08);
+        c.drawText(title, left, coach.top + size * 1.4f, text);
+        int width = (int) (coach.right - left - size * 0.6f);
+        if (!about.equals(coachText) || coachLines.getWidth() != width) {
+            coachText = about;
+            android.text.TextPaint p = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(0xFF4A3A20);
+            // two lines at most: smaller when it would need more
+            for (float s = size * 1.14f; ; s *= 0.95f) {
+                p.setTextSize(s);
+                coachLines = android.text.StaticLayout.Builder.obtain(about, 0, about.length(), p, width).build();
+                if (coachLines.getLineCount() <= 2 || s < size * 0.5f) break;
+            }
+        }
+        c.save();
+        c.translate(left, coach.top + size * 1.75f);
+        coachLines.draw(c);
+        c.restore();
+    }
+
+    /** A finger showing the move: a ring where to tap, or a dot gliding from the tile to its place. */
+    private void drawGuide(Canvas c, long now) {
+        if (dealing() || dragging || !flies.isEmpty() || g.turn != 0) return;
+        RectF from = null, to = null;
+        Tile t = lesson.tile();
+        if (t != null) {
+            int s = g.players[0].slotOf(t);
+            if (s < 0) return;
+            from = slots[s];
+            int m = lesson.meld();
+            to = m < 0 ? piles[0] : m < meldBoxes.size() ? meldBoxes.get(m) : null;
+            if (to == null) return;
+            float pulse = (float) (0.5 + 0.5 * Math.sin(now / 260.0));
+            glow(c, from, pulse);
+            if (m >= 0) glow(c, to, pulse);
+        } else if (lesson.step == Lesson.Step.SORT) from = runBtn;
+        else if (lesson.step == Lesson.Step.DRAW || lesson.step == Lesson.Step.DRAW_AGAIN) from = stockRect;
+        else for (Btn b : buttons) if (b.primary) from = b.r;
+        if (from == null) return;
+        float k = now % 1700 / 1700f, r = tw * 0.3f;
+        if (to == null) {
+            float e = ease.getInterpolation(k);
+            stroke.setColor(TileArt.withAlpha(0xFFFFFFFF, 0.9f * (1 - k)));
+            stroke.setStrokeWidth(dp * 3);
+            c.drawCircle(from.centerX(), from.centerY(), r * (0.6f + 1.5f * e), stroke);
+            fill.setColor(0xB3FFFFFF);
+            c.drawCircle(from.centerX(), from.centerY(), r * 0.6f, fill);
+            return;
+        }
+        float e = Math.min(1f, Math.max(0f, (k - 0.12f) / 0.62f));
+        e = e * e * (3 - 2 * e);
+        float a = k > 0.85f ? (1 - k) / 0.15f : Math.min(1f, k / 0.1f);
+        for (int i = 6; i >= 0; i--) {
+            float q = Math.max(0f, e - i * 0.05f), x = from.centerX() + (to.centerX() - from.centerX()) * q, y = from.centerY() + (to.centerY() - from.centerY()) * q;
+            fill.setColor(TileArt.withAlpha(0xFFFFFFFF, a * (i == 0 ? 0.85f : 0.2f - i * 0.025f)));
+            c.drawCircle(x, y, r * (1 - i * 0.08f), fill);
+        }
+        stroke.setColor(TileArt.withAlpha(0xFF1F6F5C, a));
+        stroke.setStrokeWidth(dp * 2);
+        c.drawCircle(from.centerX() + (to.centerX() - from.centerX()) * e, from.centerY() + (to.centerY() - from.centerY()) * e, r, stroke);
+    }
+
     private void drawStatus(Canvas c, long now) {
         if (now < shuffleEnd) return; // the tiles are stirred right there
+        if (lesson != null && !dealing()) { drawCoach(c); if (now >= noteUntil) return; }
         if (now < noteUntil) {
             float a = Math.min(1f, (noteUntil - now) / 250f), t = (now - noteStart) / 1000f;
+            float statusY = lesson == null ? this.statusY : coach.top - btnH * 0.45f; // not over the coach's card
             float shake = t < 0.36f ? (float) Math.sin(t * 52) * dp * 6 * (1 - t / 0.36f) : 0;
             text.setTextAlign(Paint.Align.CENTER);
             fitText(note, W * 0.84f, btnH * 0.38f);
@@ -843,7 +999,8 @@ final class GameView extends View implements Game.Listener {
         String s = statusText();
         if (timing()) s += " · " + (turnLeft + 999) / 1000 + " sn";
         text.setTextAlign(Paint.Align.CENTER);
-        text.setTextSize(btnH * 0.36f);
+        float room = gauge.isEmpty() ? W * 0.9f : W - 2 * (gauge.right + btnH * 0.2f); // centred, clear of the gauge
+        fitText(s, room - btnH * 0.8f, btnH * 0.36f);
         float w = text.measureText(s) + btnH * 0.8f, h = btnH * 0.62f;
         tmp.set(W / 2 - w / 2, statusY - h / 2, W / 2 + w / 2, statusY + h / 2);
         fill.setColor(0x4D000000);
@@ -939,6 +1096,7 @@ final class GameView extends View implements Game.Listener {
         boolean live = g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY;
         if (!live || dealing()) return;
         Player me = g.players[0];
+        if (lesson != null) { lessonButtons(); return; }
         if (hasOkey()) buttons.add(new Btn("Okeyi Çevir", false, this::flipOkey));
         if (myDraw() || myPlay()) buttons.add(new Btn("İpucu", false, this::hint));
         if (g.canShow(0)) buttons.add(new Btn("Göster", true, () -> act(g.showIndicator(0))));
@@ -971,7 +1129,28 @@ final class GameView extends View implements Game.Listener {
         }
         float x = W / 2 - total / 2, y = rack.top - btnH - margin * 0.5f;
         for (int i = 0; i < buttons.size(); i++) { buttons.get(i).r.set(x, y, x + ws[i], y + btnH); x += ws[i] + gap; }
-        Btn runs = new Btn(RUNS, false, this::arrangeRuns), pairs = new Btn(PAIRS, false, this::arrangePairs);
+        sortButtons();
+    }
+
+    /** In the lesson only the key that is needed stands beside the coach's card. */
+    private void lessonButtons() {
+        Btn b = null;
+        if (lesson.step == Lesson.Step.OPEN) b = new Btn("Aç (" + openValue + ")", true, this::openRuns);
+        if (lesson.step == Lesson.Step.LAY) b = new Btn("Per Aç", true, this::layMelds);
+        btnText = btnH * 0.42f;
+        text.setTextSize(btnText);
+        float w = b == null ? 0 : text.measureText(b.label) + btnH * 1.2f, gap = b == null ? 0 : btnH * 0.35f, cw = Math.min(W * 0.62f, H * 1.25f);
+        float x = W / 2 - (cw + gap + w) / 2, bottom = rack.top - margin * 0.6f;
+        coach.set(x, statusY - btnH * 0.42f, x + cw, bottom);
+        if (b != null) {
+            b.r.set(coach.right + gap, coach.centerY() - btnH / 2, coach.right + gap + w, coach.centerY() + btnH / 2);
+            buttons.add(b);
+        }
+        sortButtons();
+    }
+
+    private void sortButtons() {
+        Btn runs = new Btn(RUNS, false, this::sortRuns), pairs = new Btn(PAIRS, false, this::sortPairs);
         runs.r.set(runBtn);
         pairs.r.set(pairBtn);
         buttons.add(runs);
@@ -1018,8 +1197,12 @@ final class GameView extends View implements Game.Listener {
         return n;
     }
 
+    /** The lesson always shows the okey. */
+    private boolean okeyDown() { return lesson == null && prefs.okeyDown(); }
+
     /** Turns the okey on the rack over, like players do at a real table. */
     private void flipOkey() {
+        if (lesson != null) return;
         prefs.okeyDown(!prefs.okeyDown());
         flipStart = SystemClock.uptimeMillis();
         sounds.clack();
@@ -1029,7 +1212,7 @@ final class GameView extends View implements Game.Listener {
     /** An okey on the rack: face up or turned over, squeezed sideways while it turns. */
     private void drawOkey(Canvas c, RectF r, Tile t, boolean sel) {
         float k = Math.min(1f, (SystemClock.uptimeMillis() - flipStart) / 280f);
-        boolean down = prefs.okeyDown() == (k >= 0.5f);
+        boolean down = okeyDown() == (k >= 0.5f);
         c.save();
         if (k < 1f) {
             c.scale(Math.max(0.04f, (float) Math.abs(Math.cos(Math.PI * k))), 1f, r.centerX(), r.centerY());
@@ -1048,7 +1231,10 @@ final class GameView extends View implements Game.Listener {
             tmp.set(b.r.left, b.r.top + dp * 2, b.r.right, b.r.bottom + dp * 2);
             c.drawRoundRect(tmp, btnH / 2, btnH / 2, fill);
         }
-        c.drawRoundRect(b.r, btnH / 2, btnH / 2, b.primary ? goldFill : glassFill);
+        c.save();
+        c.translate(0, b.r.top - (rack.top - btnH - margin * 0.5f)); // the shading was made for the usual row
+        c.drawRoundRect(b.r.left, rack.top - btnH - margin * 0.5f, b.r.right, rack.top - margin * 0.5f, btnH / 2, btnH / 2, b.primary ? goldFill : glassFill);
+        c.restore();
         if (down) { fill.setColor(b.primary ? 0x33000000 : 0x33FFFFFF); c.drawRoundRect(b.r, btnH / 2, btnH / 2, fill); }
         if (!b.primary) {
             stroke.setColor(0x40FFFFFF);
@@ -1068,6 +1254,14 @@ final class GameView extends View implements Game.Listener {
         else { sounds.clack(); selected.clear(); }
         refresh();
     }
+
+    private void sortRuns() {
+        if (!may(Lesson.Act.SORT, null)) return;
+        arrangeRuns();
+        if (lesson != null) lesson.sorted();
+    }
+
+    private void sortPairs() { if (may(Lesson.Act.OTHER, null)) arrangePairs(); }
 
     private void arrangeRuns() {
         Player me = g.players[0];
@@ -1128,6 +1322,7 @@ final class GameView extends View implements Game.Listener {
         int total = 0;
         for (List<Tile> x : o) { Meld m = Meld.build(x, g.jokers, false, 0, false); if (m != null) total += m.value(); }
         final List<List<Tile>> fo = o;
+        if (lesson != null) { act(g.open(0, fo)); return; }
         host.confirm(o.size() + " per ile " + total + " puan açılacak. Açılsın mı?", "Aç", () -> act(g.open(0, fo)));
     }
 
@@ -1203,6 +1398,7 @@ final class GameView extends View implements Game.Listener {
     }
 
     private void tryDiscard(Tile t) {
+        if (!may(Lesson.Act.DISCARD, t)) return;
         String pen = g.discardPenalty(0, t);
         if (pen != null) { host.confirm(pen + " Yine de atılsın mı?", "At", () -> doDiscard(t)); return; }
         doDiscard(t);
@@ -1234,7 +1430,7 @@ final class GameView extends View implements Game.Listener {
         invalidate();
     }
 
-    private boolean timing() { return turnLimit > 0 && !autoplay && !dealing() && (myDraw() || myPlay()); }
+    private boolean timing() { return turnLimit > 0 && lesson == null && !autoplay && !dealing() && (myDraw() || myPlay()); }
 
     private final Runnable clock = new Runnable() {
         @Override public void run() {
@@ -1279,7 +1475,8 @@ final class GameView extends View implements Game.Listener {
                 return;
             }
             if (p == 0 && !autoplay) return;
-            if (g.phase == Game.Phase.DRAW) bots[p].draw(g, p);
+            if (lesson != null) lesson.rivalStep();
+            else if (g.phase == Game.Phase.DRAW) bots[p].draw(g, p);
             else bots[p].play(g, p);
             refresh();
         }
@@ -1318,40 +1515,52 @@ final class GameView extends View implements Game.Listener {
     private boolean autoplay, handOverWhenOpened;
     private static final java.util.Locale TR = new java.util.Locale("tr");
 
+    /** Tiles are stirred and dealt; at the start of a game the rivals say what they are like. */
+    private void dealShown() {
+        selected.clear();
+        flies.clear();
+        hidden.clear();
+        tableSeen.clear();
+        slotSeen.clear();
+        sparks.clear();
+        shuffleStart = SystemClock.uptimeMillis();
+        shuffleEnd = autoplay ? shuffleStart : shuffleStart + SHUFFLE;
+        if (!autoplay) for (int d = 80; d < SHUFFLE; d += 170) handler.postDelayed(sounds::clack, d);
+        long t0 = shuffleEnd + 60;
+        int k = 0;
+        for (int i = 0; i < Player.SLOTS; i++) {
+            Tile t = g.players[0].rack[i];
+            if (t == null) continue;
+            fly(t, true, stockRect.centerX(), stockRect.centerY(), ptw, slots[i].centerX(), slots[i].centerY(), tw, t0 + k * 28L, 320);
+            // everybody gets tiles in turn
+            for (int p = 1; p < 4 && k < 14; p++) {
+                Tile o = g.players[p].hand().get(k);
+                fly(o, false, stockRect.centerX(), stockRect.centerY(), ptw, seatX[p], seatY[p], ptw * 0.5f, t0 + k * 28L + p * 7L, 300);
+            }
+            k++;
+        }
+        dealUntil = autoplay ? shuffleStart : t0 + k * 28L + 320;
+        for (int i = 0; i < Player.SLOTS && !autoplay; i++) {
+            Tile t = g.players[0].rack[i];
+            if (t != null && g.jokers.isWild(t)) burst(slots[i].centerX(), slots[i].centerY(), dealUntil - shuffleStart);
+        }
+        if (g.handNo == 1 && !autoplay && lesson == null)
+            for (int p = 1; p < 4; p++) {
+                final int seat = p;
+                handler.postDelayed(() -> { say(seat, style(seat).greeting); invalidate(); }, dealUntil - shuffleStart + p * 350L);
+            }
+    }
+
+    private Rivals.Style style(int seat) { return Rivals.styleOf(g.players[seat].name).in(g.mode); }
+
     // ------------------------------------------------------------------ game events → animation
 
     @Override public void onEvent(Game.Event e) {
+        if (lesson != null) lesson.onEvent(e);
         switch (e.type) {
-            case DEAL: {
-                selected.clear();
-                flies.clear();
-                hidden.clear();
-                tableSeen.clear();
-                slotSeen.clear();
-                sparks.clear();
-                shuffleStart = SystemClock.uptimeMillis();
-                shuffleEnd = autoplay ? shuffleStart : shuffleStart + SHUFFLE;
-                if (!autoplay) for (int d = 80; d < SHUFFLE; d += 170) handler.postDelayed(sounds::clack, d);
-                long t0 = shuffleEnd + 60;
-                int k = 0;
-                for (int i = 0; i < Player.SLOTS; i++) {
-                    Tile t = g.players[0].rack[i];
-                    if (t == null) continue;
-                    fly(t, true, stockRect.centerX(), stockRect.centerY(), ptw, slots[i].centerX(), slots[i].centerY(), tw, t0 + k * 28L, 320);
-                    // everybody gets tiles in turn
-                    for (int p = 1; p < 4 && k < 14; p++) {
-                        Tile o = g.players[p].hand().get(k);
-                        fly(o, false, stockRect.centerX(), stockRect.centerY(), ptw, seatX[p], seatY[p], ptw * 0.5f, t0 + k * 28L + p * 7L, 300);
-                    }
-                    k++;
-                }
-                dealUntil = autoplay ? shuffleStart : t0 + k * 28L + 320;
-                for (int i = 0; i < Player.SLOTS && !autoplay; i++) {
-                    Tile t = g.players[0].rack[i];
-                    if (t != null && g.jokers.isWild(t)) burst(slots[i].centerX(), slots[i].centerY(), dealUntil - shuffleStart);
-                }
+            case DEAL:
+                dealShown();
                 break;
-            }
             case DRAW_STOCK:
             case TAKE_DISCARD: {
                 boolean stock = e.type == Game.EvType.DRAW_STOCK;
@@ -1554,8 +1763,8 @@ final class GameView extends View implements Game.Listener {
     private void tap() {
         Player me = g.players[0];
         switch (src) {
-            case STOCK: act(g.drawStock(0, -1)); return;
-            case DISCARD: act(g.takeDiscard(0, -1)); return;
+            case STOCK: if (may(Lesson.Act.DRAW, null)) act(g.drawStock(0, -1)); return;
+            case DISCARD: if (may(Lesson.Act.TAKE, null)) act(g.takeDiscard(0, -1)); return;
             case RACK: {
                 Tile t = dragTile;
                 long now = SystemClock.uptimeMillis();
@@ -1579,10 +1788,16 @@ final class GameView extends View implements Game.Listener {
                 return;
             }
             default:
+                // a tap on a rival tells what they are like
+                for (int p = 1; p < 4; p++)
+                    if (lesson == null && Math.hypot(downX - seatX[p], downY - seatY[p]) < seatR * 1.3f) {
+                        showBanner(g.players[p].name + ": " + style(p).about, 0xFF2E5F7D, 3000);
+                        return;
+                    }
                 // a tap on a meld with one tile selected adds it there
                 if (!g.classic() && myPlay() && selected.size() == 1 && me.opened) {
                     int m = meldAt(downX, downY);
-                    if (m >= 0) act(g.addToMeld(0, selected.iterator().next(), m));
+                    if (m >= 0 && may(Lesson.Act.ADD, selected.iterator().next())) act(g.addToMeld(0, selected.iterator().next(), m));
                 }
         }
     }
@@ -1593,6 +1808,7 @@ final class GameView extends View implements Game.Listener {
         switch (src) {
             case STOCK:
             case DISCARD: {
+                if (!may(src == Src.STOCK ? Lesson.Act.DRAW : Lesson.Act.TAKE, null)) return;
                 suppressFly = true;
                 String e = src == Src.STOCK ? g.drawStock(0, slot) : g.takeDiscard(0, slot);
                 suppressFly = false;
@@ -1604,6 +1820,7 @@ final class GameView extends View implements Game.Listener {
                 Tile t = dragTile;
                 if (myPlay() && padded(piles[0], x, y)) {
                     selected.remove(t);
+                    if (!may(Lesson.Act.DISCARD, t)) { settle(t); return; }
                     String pen = g.discardPenalty(0, t);
                     if (pen != null) { settle(t); host.confirm(pen + " Yine de atılsın mı?", "At", () -> doDiscard(t)); return; }
                     suppressFly = true;
@@ -1624,6 +1841,7 @@ final class GameView extends View implements Game.Listener {
                     int m = meldAt(x, y);
                     if (m >= 0) {
                         haptic();
+                        if (!may(Lesson.Act.ADD, t)) { settle(t); return; }
                         String e = g.addToMeld(0, t, m);
                         if (e != null) settle(t);
                         act(e);

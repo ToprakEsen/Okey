@@ -31,6 +31,8 @@ final class AvatarArt {
             bot("Fatma", true, 3, 1, false, true), bot("Emre", false, 1, 0, false, true),
             bot("Selin", true, 0, 0, false, false), bot("Kemal", false, 3, 0, true, false),
             bot("Derya", true, 1, 2, false, false), bot("Burak", false, 2, 1, false, false),
+            new Look("Cem", false, 0, 2, false, false, BEARD, 0), new Look("Nuran", false, 0, 1, false, false, SCARF, 0xFF3F8F6B),
+            bot("Ece", true, 4, 0, false, false),
     };
 
     /** What the human can choose from; the name is what a screen reader says. */

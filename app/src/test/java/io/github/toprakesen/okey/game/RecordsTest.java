@@ -50,6 +50,13 @@ public class RecordsTest {
         assertEquals(3, (int) m.get("hands_won"));
     }
 
+    @Test public void reach() {
+        assertTrue(rec.reach("daily_streak", 6).isEmpty());
+        assertEquals("Müdavim", rec.reach("daily_streak", 7).get(0).title);
+        assertTrue(rec.reach("daily_streak", 1).isEmpty());
+        assertEquals(7, rec.get("daily_streak"));
+    }
+
     @Test public void handInTheMiddleIsNotAGame() {
         rec.record(game(0, 0), result(2, false), 1);
         assertEquals(1, (int) m.get("hands"));

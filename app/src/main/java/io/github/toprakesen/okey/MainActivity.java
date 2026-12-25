@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -38,22 +39,35 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
 import java.io.File;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
+import io.github.toprakesen.okey.game.Bot;
+import io.github.toprakesen.okey.game.Cup;
+import io.github.toprakesen.okey.game.DailyLog;
 import io.github.toprakesen.okey.game.Game;
 import io.github.toprakesen.okey.game.Jokers;
+import io.github.toprakesen.okey.game.Lesson;
 import io.github.toprakesen.okey.game.Records;
+import io.github.toprakesen.okey.game.Review;
+import io.github.toprakesen.okey.game.Rivals;
 import io.github.toprakesen.okey.game.Solver;
 import io.github.toprakesen.okey.game.Tile;
 
 /** Menu, settings and dialogs; hosts the table (GameView) while a game runs. Checks for updates. */
 public final class MainActivity extends Activity implements GameView.Host {
-    private static final String[] BOT_NAMES = {"Ayşe", "Mehmet", "Zeynep", "Hasan", "Elif", "Murat", "Fatma", "Emre", "Selin", "Kemal", "Derya", "Burak"};
+    private static final Locale TR = new Locale("tr");
+    private static final String APP_URL = "https://github.com/ToprakEsen/Okey-releases/releases/latest";
+
+    /** What the running game belongs to; each kind has its own place for an unfinished game. */
+    private enum Kind { NORMAL, DAILY, CUP, LESSON }
     private static final long CHECK_EVERY_MS = 3 * 60 * 60 * 1000L;
 
     private Prefs prefs;
@@ -64,6 +78,15 @@ public final class MainActivity extends Activity implements GameView.Host {
     private Game game;
     private GameView gameView;
     private boolean demo, inSettings;
+    private Kind kind = Kind.NORMAL;
+    private int level;
+    private DailyLog daily;
+    /** The day whose hand is being played, and whether its result counts (only the first does). */
+    private LocalDate day;
+    private boolean counts;
+    private Cup cup;
+    /** Works out the summary of the hand that just ended. */
+    private FutureTask<Summary> summary;
     private Records records;
     private Dialog handDialog;
     /** Earned in the hand that just ended; shown on its result card. */
@@ -83,6 +106,9 @@ public final class MainActivity extends Activity implements GameView.Host {
         prefs = new Prefs(this);
         TileArt.style = prefs.tiles();
         String demo = getIntent().getStringExtra("demo");
+        this.demo = demo != null;
+        daily = new DailyLog(demo == null ? prefs.daily() : demo.equals("daily") ? demoDays() : null);
+        cup = demo == null ? Cup.load(prefs.cup()) : null;
         // test runs keep their own counters and do not touch the real ones
         if (demo != null) records = new Records(demoStore(demo.equals("stats")));
         else records = new Records(new Records.Store() {
@@ -99,10 +125,19 @@ public final class MainActivity extends Activity implements GameView.Host {
         setContentView(all);
         showMenu();
         immersive(getWindow()); // needs the decor view, which setContentView creates
-        if ("stats".equals(demo)) showStats();
-        else if (demo != null && demo.endsWith("win")) { this.demo = true; showWonGame(demo.startsWith("101") ? Game.Mode.YUZBIR : Game.Mode.CLASSIC, demo.contains("esli")); }
-        else if (demo != null) {
-            this.demo = true;
+        if (demo == null) offerLesson();
+        else if (demo.equals("menu")) offerLessonCard();
+        else if (demo.equals("stats")) showStats();
+        else if (demo.equals("lesson")) startLesson();
+        else if (demo.equals("daily")) showDaily();
+        else if (demo.equals("cupplay")) {
+            cup = Cup.start(Game.Mode.YUZBIR, new Random());
+            playCup();
+            gameView.setAutoplay(true, false);
+        } else if (demo.startsWith("cup")) showDemoCup(demo.equals("cupwon") ? 3 : 1);
+        else if (demo.equals("summary")) showDemoSummary();
+        else if (demo.endsWith("win")) { showWonGame(demo.startsWith("101") ? Game.Mode.YUZBIR : Game.Mode.CLASSIC, demo.contains("esli")); }
+        else {
             startGame(demo.startsWith("101") ? Game.Mode.YUZBIR : Game.Mode.CLASSIC, demo.contains("esli"));
             if (demo.endsWith("okey")) gameView.skipToOkey();
             else gameView.setAutoplay(true, demo.endsWith("el"));
@@ -127,18 +162,52 @@ public final class MainActivity extends Activity implements GameView.Host {
         String[] names = {prefs.name(), "Elif", "Kemal", "Derya"};
         for (int n = 0; n < 60; n++) {
             Game g = new Game(mode, names, 1, 2, n, partners, false);
-            io.github.toprakesen.okey.game.Bot[] b = new io.github.toprakesen.okey.game.Bot[4];
-            for (int i = 0; i < 4; i++) b[i] = new io.github.toprakesen.okey.game.Bot(2, n * 4L + i);
-            g.startHand();
-            for (int i = 0; i < 2000 && g.phase != Game.Phase.GAME_OVER; i++) {
-                if (g.phase == Game.Phase.HAND_OVER) g.nextHand();
-                else if (g.phase == Game.Phase.DRAW) b[g.turn].draw(g, g.turn);
-                else b[g.turn].play(g, g.turn);
-            }
+            playOut(g, 2, n);
             if (g.phase != Game.Phase.GAME_OVER || !g.humanWon() || g.last.winner != 0) continue;
-            play(g);
+            play(g, Kind.NORMAL, prefs.level(), 1, null);
             onHandOver(g.last);
             ui.postDelayed(() -> onHandEnd(g.last), 600);
+            return;
+        }
+    }
+
+    /** Test modes: bots play all four seats, unseen, to the end of the game. */
+    private static void playOut(Game g, int level, long seed) {
+        Bot[] b = new Bot[4];
+        for (int i = 0; i < 4; i++) b[i] = new Bot(level, seed * 4 + i, Rivals.styleOf(g.players[i].name));
+        if (g.handNo == 0) g.startHand();
+        for (int i = 0; i < 3000 && g.phase != Game.Phase.GAME_OVER; i++) {
+            if (g.phase == Game.Phase.HAND_OVER) g.nextHand();
+            else if (g.phase == Game.Phase.DRAW) b[g.turn].draw(g, g.turn);
+            else b[g.turn].play(g, g.turn);
+        }
+    }
+
+    private static String demoDays() {
+        DailyLog l = new DailyLog(null);
+        int[][] r = {{0, 47, 2}, {1, -101, 1}, {2, 202, 4}, {3, 63, 3}, {5, 18, 1}, {6, 90, 3}};
+        for (int[] x : r) l.add(LocalDate.now().minusDays(x[0]), x[1], x[2]);
+        return l.save();
+    }
+
+    private void showDemoCup(int rounds) {
+        Random rnd = new Random(4);
+        cup = Cup.start(Game.Mode.YUZBIR, rnd);
+        for (int i = 0; i < rounds; i++) cup.finish(new int[]{0, 2, 1, 3}, rnd);
+        showCup();
+    }
+
+    /** A hand whose summary names a missed chance. */
+    private void showDemoSummary() {
+        for (int n = 0; n < 200; n++) {
+            Game g = new Game(Game.Mode.YUZBIR, new String[]{prefs.name(), "Elif", "Kemal", "Derya"}, 1, 20, n);
+            playOut(g, 0, n);
+            boolean good = false;
+            for (Review.Insight i : g.review.insights()) if (i.text.contains("tutsaydın")) good = true;
+            if (!good || g.review.progress().size() < 4) continue;
+            play(g, Kind.NORMAL, prefs.level(), 1, null);
+            onHandOver(g.last);
+            ui.postDelayed(this::showSummary, 600);
             return;
         }
     }
@@ -164,7 +233,13 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     /** Keeps the running game so the menu can offer "Devam Et" (also after Android closed the app). */
     private void saveGame() {
-        if (game == null || demo) return;
+        if (game == null || demo || kind == Kind.LESSON) return;
+        if (kind != Kind.NORMAL) {
+            String s = game.phase == Game.Phase.GAME_OVER ? null : game.save();
+            if (kind == Kind.CUP) prefs.cupSave(s);
+            else if (counts) prefs.dailySave(day.toString(), s);
+            return;
+        }
         if (game.phase == Game.Phase.GAME_OVER) { prefs.clearSave(); return; }
         String summary;
         if (game.classic()) summary = "Klasik · " + game.players[0].total + " puan";
@@ -209,10 +284,15 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     // ------------------------------------------------------------------ menu
 
-    private void showMenu() {
+    /** The table is left: the game is kept, its view stops. */
+    private void leaveGame() {
         saveGame();
         if (gameView != null) { gameView.stop(); gameView = null; }
         game = null;
+    }
+
+    private void showMenu() {
+        leaveGame();
         inSettings = false;
         setBackHandler(false);
 
@@ -250,12 +330,23 @@ public final class MainActivity extends Activity implements GameView.Host {
         cards.addView(card(0, "Klasik Okey", "14 taş · gösterge", 0xFFB9792A, 0xFF7A4413, v -> askNewGame(Game.Mode.CLASSIC, false)), cardLp());
         cards.addView(card(1, "101 Okey", "101 ile aç · işle", 0xFF2C7F96, 0xFF134558, v -> askNewGame(Game.Mode.YUZBIR, false)), cardLp());
         cards.addView(card(2, "Eşli 101", "karşındaki bot eşin", 0xFF8A5AA8, 0xFF4A2A66, v -> askNewGame(Game.Mode.YUZBIR, true)), cardLp());
-        main.addView(cards, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.65f));
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.addView(cards);
+        LinearLayout solo = new LinearLayout(this);
+        LocalDate today = LocalDate.now();
+        int[] mine = daily.get(today);
+        int streak = daily.streak(today);
+        solo.addView(wide(0, "Günün Eli", mine != null ? "bugün " + mine[1] + ". oldun" : streak > 0 ? streak + " günlük serin var" : "herkese aynı taşlar", v -> showDaily()), wideLp());
+        solo.addView(wide(1, "Turnuva", cup != null && cup.running() ? Cup.ROUNDS[cup.round] + " seni bekliyor" : "16 oyuncu, tek kupa", v -> showCup()), wideLp());
+        right.addView(solo);
+        main.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.65f));
 
         LinearLayout small = new LinearLayout(this);
         small.setGravity(Gravity.CENTER);
         small.addView(chip("Ayarlar", v -> showSettings()), smallLp());
         small.addView(chip("Kurallar", v -> showRules()), smallLp());
+        small.addView(chip("Öğretici", v -> startLesson()), smallLp());
         small.addView(chip("İstatistik", v -> showStats()), smallLp());
         page.addView(small);
 
@@ -279,9 +370,36 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     private LinearLayout.LayoutParams cardLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(202), 1);
-        lp.setMargins(px(6), px(6), px(6), px(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(168), 1);
+        lp.setMargins(px(6), px(4), px(6), px(6));
         return lp;
+    }
+
+    private LinearLayout.LayoutParams wideLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(56), 1);
+        lp.setMargins(px(6), px(4), px(6), px(8));
+        return lp;
+    }
+
+    /** A flat key with a picture, a name and one line that changes. */
+    private View wide(int icon, String name, String about, View.OnClickListener l) {
+        LinearLayout b = new LinearLayout(this);
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setBackground(surface(0x40000000, 0x59000000, 18, 0x80F4C872));
+        b.setPadding(px(14), 0, px(12), 0);
+        b.addView(new Fx.Icon(this, icon, Integer.toString(LocalDate.now().getDayOfMonth())), new LinearLayout.LayoutParams(px(38), px(40)));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(px(12), 0, 0, 0);
+        TextView n = title(name, 16, 0xFFFFFFFF), a = label(about, 12, 0xFFF4C872);
+        n.setGravity(Gravity.START);
+        a.setGravity(Gravity.START);
+        a.setSingleLine(true);
+        texts.addView(n);
+        texts.addView(a);
+        b.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        onTap(b, l);
+        return b;
     }
 
     private LinearLayout.LayoutParams smallLp() {
@@ -359,12 +477,9 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private void startGame(Game.Mode mode, boolean partners) {
         if (!demo) prefs.clearSave();
-        List<String> pool = new ArrayList<>(Arrays.asList(BOT_NAMES));
-        Collections.shuffle(pool);
-        String[] names = {prefs.name(), pool.get(0), pool.get(1), pool.get(2)};
-        Game g = new Game(mode, names, prefs.hands101(), prefs.startPoints(), System.nanoTime(), partners, prefs.doubling());
+        Game g = new Game(mode, Rivals.table(prefs.name(), new Random()), prefs.hands101(), prefs.startPoints(), System.nanoTime(), partners, prefs.doubling());
         g.okeyPenalty = prefs.okeyPenalty();
-        play(g);
+        play(g, Kind.NORMAL, prefs.level(), System.nanoTime(), null);
     }
 
     private void resumeGame() {
@@ -379,13 +494,22 @@ public final class MainActivity extends Activity implements GameView.Host {
             showMenu();
             return;
         }
-        play(g);
+        play(g, Kind.NORMAL, prefs.level(), System.nanoTime(), null);
     }
 
-    private void play(Game g) {
+    private void play(Game g, Kind kind, int level, long seed, String tag) { play(g, kind, level, seed, tag, null); }
+
+    private void play(Game g, Kind kind, int level, long seed, String tag, Lesson lesson) {
+        if (gameView != null) gameView.stop();
         game = g;
+        this.kind = kind;
+        this.level = level;
+        inSettings = false;
+        summary = null;
         sounds.enabled = prefs.sound();
-        gameView = new GameView(this, game, prefs.level(), this, prefs, sounds);
+        gameView = new GameView(this, game, level, seed, this, prefs, sounds);
+        gameView.tag = tag;
+        if (lesson != null) gameView.teach(lesson);
         go(gameView);
         setBackHandler(true);
         final GameView v = gameView;
@@ -438,16 +562,18 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     @Override public void onMenu() {
         if (game == null) return;
-        String[] items = {"Devam et", "Puan tablosu", "Kurallar", "Yeni oyun", "Ana menüye dön (oyun kaydedilir)"};
-        showDialog(dialog().setTitle("Oyun durdu").setItems(items, (d, which) -> {
-            switch (which) {
-                case 1: onHandEnd(null); break;
-                case 2: showRules(); break;
-                case 3: confirm("Bu oyun bırakılıp yenisi başlasın mı?", "Yeni oyun", () -> startGame(game.mode, game.partners)); break;
-                case 4: showMenu(); break;
-                default: break;
-            }
-        }));
+        List<String> items = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        items.add("Devam et"); acts.add(() -> { });
+        if (kind != Kind.LESSON) { items.add("Puan tablosu"); acts.add(() -> onHandEnd(null)); }
+        items.add("Kurallar"); acts.add(this::showRules);
+        if (kind == Kind.NORMAL) {
+            items.add("Yeni oyun");
+            acts.add(() -> confirm("Bu oyun bırakılıp yenisi başlasın mı?", "Yeni oyun", () -> startGame(game.mode, game.partners)));
+        }
+        items.add(kind == Kind.LESSON ? "Dersi bırak" : kind == Kind.DAILY && !counts ? "Ana menüye dön" : "Ana menüye dön (oyun kaydedilir)");
+        acts.add(this::showMenu);
+        showDialog(dialog().setTitle(kind == Kind.LESSON ? "Ders durdu" : "Oyun durdu").setItems(items.toArray(new String[0]), (d, which) -> acts.get(which).run()));
     }
 
     @Override public void confirm(String message, String yes, Runnable onYes) {
@@ -477,6 +603,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     /** Hand result (r != null) or the score table (r == null). */
     @Override public void onHandEnd(Game.HandResult r) {
         if (game == null || isFinishing()) return;
+        if (kind == Kind.LESSON) { if (r != null) showLessonDone(); return; }
         if (handDialog != null && handDialog.isShowing()) handDialog.dismiss();
         final Dialog d = new Dialog(this, R.style.Theme_Okey_Overlay);
         handDialog = d;
@@ -517,6 +644,9 @@ public final class MainActivity extends Activity implements GameView.Host {
                 String winner = names[first] + (game.partners ? " ve " + names[Game.partner(first)] : "");
                 head = tie ? "Oyun berabere bitti" : mine ? (game.partners ? "Tebrikler, kazandınız!" : "Tebrikler, kazandın!") : "Oyunu " + winner + " kazandı";
             }
+            if (over && kind == Kind.DAILY) head = "Günün elinde " + place(r) + (place(r) == 1 ? ". oldun!" : ". oldun");
+            if (over && kind == Kind.CUP && cup != null)
+                head = cup.won ? "Kupa senin!" : cup.out ? "Turnuva burada bitti" : (place(r) == 1 ? "Masayı kazandın: " : "İkinci oldun: ") + Cup.ROUNDS[cup.round].toLowerCase(TR) + " seni bekliyor!";
             TextView h = title(head, 20, mine ? 0xFFF4C872 : 0xFFFFFFFF);
             h.setPadding(0, px(6), 0, 0);
             left.addView(h);
@@ -566,7 +696,8 @@ public final class MainActivity extends Activity implements GameView.Host {
                 : "El " + game.handNo + "/" + game.handsTotal + " · Toplamda en az cezası olan " + (game.partners ? "takım " : "") + "kazanır."
                 + (game.doubling ? " Katlamalı: her açış öncekini geçmeli." : ""), 12, 0x80FFFFFF);
         foot.setPadding(0, px(10), 0, 0);
-        if (!over) box.addView(foot);
+        if (kind == Kind.DAILY && over) foot.setText(counts ? "Bu el bugün herkese aynı dağıtılıyor. Yarın yeni bir el var." : "Bu alıştırmaydı: bugünkü ilk sonucun sayılır.");
+        if (!over || kind == Kind.DAILY) box.addView(foot);
 
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
@@ -579,7 +710,15 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (r == null) keys.addView(key("Kapat", true, d, () -> { }), keyLp());
         else {
             keys.addView(key("Ana menü", false, d, this::showMenu), keyLp());
-            if (over) keys.addView(key("Yeni oyun", true, d, () -> startGame(game.mode, game.partners)), keyLp());
+            if (summary != null) {
+                TextView t = title("El özeti", 15, 0xFFFFFFFF);
+                t.setBackground(surface(0x33FFFFFF, 0x1FFFFFFF, 21, 0x40FFFFFF));
+                onTap(t, v -> showSummary());
+                keys.addView(t, keyLp());
+            }
+            if (over && kind == Kind.DAILY) keys.addView(key("Günün eli", true, d, this::showDaily), keyLp());
+            else if (over && kind == Kind.CUP) keys.addView(key("Turnuva", true, d, this::showCup), keyLp());
+            else if (over) keys.addView(key("Yeni oyun", true, d, () -> startGame(game.mode, game.partners)), keyLp());
             else keys.addView(key("Sonraki el", true, d, () -> { if (gameView != null) gameView.nextHand(); }), keyLp());
         }
         card.addView(keys);
@@ -701,8 +840,321 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     @Override public void onHandOver(Game.HandResult r) {
         if (game == null) return;
-        if (r.gameOver && !demo) prefs.clearSave();
-        fresh = records.record(game, r, prefs.level());
+        fresh = new ArrayList<>();
+        if (kind == Kind.LESSON) return;
+        final Review rv = game.review;
+        summary = rv.isEmpty() ? null : new FutureTask<>(() -> new Summary(rv));
+        if (summary != null) new Thread(summary, "summary").start();
+        if (r.gameOver && !demo && kind == Kind.NORMAL) prefs.clearSave();
+        if (kind == Kind.DAILY && !counts) return; // practice
+        fresh = records.record(game, r, level);
+        if (!r.gameOver) return;
+        if (kind == Kind.DAILY) {
+            daily.add(day, game.players[0].total, place(r));
+            if (!demo) { prefs.daily(daily.save()); prefs.dailySave("", null); }
+            if (place(r) == 1) fresh.addAll(records.reach("daily_first", 1));
+            fresh.addAll(records.reach("daily_streak", daily.streak(day)));
+        }
+        if (kind == Kind.CUP && cup != null) {
+            cup.finish(r.ranking, new Random());
+            if (!demo) { prefs.cup(cup.save()); prefs.cupSave(null); }
+            if (cup.won) fresh.addAll(records.reach("cups", records.get("cups") + 1));
+        }
+    }
+
+    private static int place(Game.HandResult r) {
+        for (int i = 0; i < 4; i++) if (r.ranking[i] == 0) return i + 1;
+        return 4;
+    }
+
+    // ------------------------------------------------------------------ hand summary
+
+    private static final class Summary {
+        final Review review;
+        final List<Review.Insight> insights;
+        final List<Review.Step> steps;
+
+        Summary(Review r) { review = r; insights = r.insights(); steps = r.progress(); }
+    }
+
+    /** Above the result card: how the hand grew, and what could have gone better. */
+    private void showSummary() {
+        Summary s;
+        try {
+            s = summary.get();
+        } catch (Exception e) {
+            toast("El özeti çıkarılamadı.");
+            return;
+        }
+        boolean classic = s.review.classic();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(title("El özeti", 20, 0xFFFFFFFF));
+        if (!s.steps.isEmpty()) {
+            box.addView(label(classic ? "Her turda perdeki taşların (çizgi: bitirmek için 14)" : "Her turda perlerinin puanı (çizgi: açmak için gereken)", 12, 0x99FFFFFF));
+            box.addView(new Fx.Progress(this, s.steps), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(118)));
+        }
+        for (Review.Insight i : s.insights) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(px(12), px(6), px(12), px(6));
+            row.setMinimumHeight(px(42));
+            row.setBackground(surface(i.good ? 0x333FB27F : 0x33E8B04B, i.good ? 0x333FB27F : 0x33E8B04B, 12, 0));
+            TextView mark = title(i.good ? "✓" : "!", 16, i.good ? 0xFF8FE3B0 : 0xFFF4C872);
+            row.addView(mark, new LinearLayout.LayoutParams(px(20), ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView t = label(i.text, 14, 0xFFFFFFFF);
+            t.setGravity(Gravity.START);
+            t.setPadding(px(8), 0, px(8), 0);
+            row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            int n = Math.min(8, i.tiles.size());
+            if (n > 0) row.addView(new HandStrip(this, i.tiles.subList(0, n), s.review.jokers()), new LinearLayout.LayoutParams(px(26 * n + 14), px(36)));
+            box.addView(row, rowLp());
+        }
+        TextView foot = label("Hesap, desteden gelen taşların ve rakiplerin hamlelerinin aynı kalacağını varsayar.", 12, 0x80FFFFFF);
+        foot.setPadding(0, px(8), 0, 0);
+        box.addView(foot);
+        overlay(box, 600, "Kapat", () -> { }, null, null);
+    }
+
+    /** A card over everything with one or two keys. */
+    private void overlay(View content, int width, String yes, Runnable onYes, String no, Runnable onNo) {
+        final Dialog d = new Dialog(this, R.style.Theme_Okey_Overlay);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setClickable(true);
+        card.setPadding(px(22), px(16), px(22), px(14));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF2E3A3B, 0xFF1A2122});
+        g.setCornerRadius(px(24));
+        g.setStroke(px(1), 0x40F4C872);
+        card.setBackground(g);
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(content);
+        card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        LinearLayout keys = new LinearLayout(this);
+        keys.setGravity(Gravity.CENTER);
+        keys.setPadding(0, px(12), 0, 0);
+        if (no != null) keys.addView(key(no, false, d, onNo), keyLp());
+        keys.addView(key(yes, true, d, onYes), keyLp());
+        card.addView(keys);
+        FrameLayout root = new FrameLayout(this);
+        root.setPadding(px(20), px(12), px(20), px(12));
+        root.addView(card, new FrameLayout.LayoutParams(Math.min(px(width), getResources().getDisplayMetrics().widthPixels - px(40)), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        d.setContentView(root);
+        d.setCancelable(no == null && onYes != null && "Kapat".equals(yes));
+        d.show();
+        if (d.getWindow() != null) {
+            d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            immersive(d.getWindow());
+        }
+    }
+
+    // ------------------------------------------------------------------ lesson
+
+    /** Somebody who has never played here is asked once. */
+    private void offerLesson() {
+        if (prefs.lessonOffered()) return;
+        prefs.lessonOffered(true);
+        if (records.get("hands") == 0 && prefs.savedGame() == null) offerLessonCard();
+    }
+
+    private void offerLessonCard() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(title("Hoş geldin!", 22, 0xFFF4C872));
+        TextView t = label("Okeyi hiç bilmiyorsan ya da 101'i merak ediyorsan kısa bir dersle başla: taş dizmeyi, el açmayı, işlemeyi ve okeyi almayı oynayarak öğrenirsin.", 15, 0xE6FFFFFF);
+        t.setPadding(0, px(8), 0, 0);
+        box.addView(t);
+        overlay(box, 480, "Derse başla", this::startLesson, "Biliyorum, geç", () -> { });
+    }
+
+    private void startLesson() {
+        Lesson l = new Lesson(prefs.name());
+        play(l.game, Kind.LESSON, 1, 1, "Ders", l);
+    }
+
+    private void showLessonDone() {
+        sounds.chime();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(title("Tebrikler, ilk elini bitirdin!", 22, 0xFFF4C872));
+        TextView t = label("Per dizdin, 101 ile açtın, taş işledin, yerdeki okeyi alıp kullandın.\n\n"
+                + "Aklında olsun: işlek bir taşı ya da okeyi atmak 101 ceza yazar; elini hiç açamayan 202 yer. "
+                + "Takılırsan oyunda İpucu tuşu ne yapacağını söyler.", 15, 0xE6FFFFFF);
+        t.setPadding(0, px(8), 0, 0);
+        box.addView(t);
+        overlay(box, 520, "101 oyna", () -> { showMenu(); askNewGame(Game.Mode.YUZBIR, false); }, "Ana menü", this::showMenu);
+    }
+
+    // ------------------------------------------------------------------ hand of the day
+
+    private static String dayName(LocalDate d) { return d.format(DateTimeFormatter.ofPattern("d MMMM", TR)); }
+
+    private void showDaily() {
+        leaveGame();
+        final LocalDate today = LocalDate.now();
+        int[] mine = daily.get(today);
+        String saved = !demo && prefs.dailyDay().equals(today.toString()) ? prefs.dailySave() : null;
+
+        LinearLayout cols = new LinearLayout(this);
+        cols.setPadding(0, px(6), 0, px(20));
+        LinearLayout a = section(column(cols), dayName(today).toUpperCase(TR));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(new Fx.Icon(this, 0, Integer.toString(today.getDayOfMonth())), new LinearLayout.LayoutParams(px(64), px(70)));
+        TextView t = title(mine == null ? "Bugünün eli seni bekliyor" : mine[1] + ". oldun\n" + points(mine[0]), 19, 0xFFFFFFFF);
+        t.setGravity(Gravity.START);
+        t.setPadding(px(14), 0, 0, 0);
+        head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        a.addView(head, rowLp());
+        TextView about = label("Tek el 101. Taşlar ve rakipler o gün herkes için aynıdır: arkadaşların da aynı eli oynar. İlk sonucun sayılır.", 13, 0xB3FFFFFF);
+        about.setGravity(Gravity.START);
+        about.setPadding(0, px(8), 0, px(12));
+        a.addView(about);
+        LinearLayout keys = new LinearLayout(this);
+        keys.addView(press(mine != null ? "Alıştırma yap" : saved != null ? "Devam et" : "Oyna", mine == null, () -> playDaily(today)), growLp());
+        if (mine != null) keys.addView(press("Sonucu paylaş", true, () -> shareDaily(today)), growLp());
+        a.addView(keys);
+
+        LinearLayout b = section(column(cols), "SON 7 GÜN");
+        LinearLayout week = new LinearLayout(this);
+        for (int i = 6; i >= 0; i--) {
+            LocalDate d = today.minusDays(i);
+            int[] r = daily.get(d);
+            LinearLayout c = new LinearLayout(this);
+            c.setOrientation(LinearLayout.VERTICAL);
+            c.setPadding(0, px(8), 0, px(8));
+            c.setBackground(surface(r == null ? 0x14FFFFFF : r[1] == 1 ? 0x59E8B04B : 0x333FB27F, r == null ? 0x14FFFFFF : r[1] == 1 ? 0x59E8B04B : 0x333FB27F, 12, i == 0 ? 0x99F4C872 : 0));
+            c.addView(label(d.format(DateTimeFormatter.ofPattern("EEE", TR)), 12, 0x99FFFFFF), fill());
+            c.addView(title(r == null ? "–" : r[1] + ".", 20, r == null ? 0x66FFFFFF : r[1] == 1 ? 0xFFF4C872 : 0xFFFFFFFF), fill());
+            c.addView(label(r == null ? " " : Integer.toString(r[0]), 12, 0xB3FFFFFF), fill());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            lp.setMargins(px(2), 0, px(2), 0);
+            week.addView(c, lp);
+        }
+        b.addView(week, rowLp());
+        LinearLayout nums = new LinearLayout(this);
+        String[][] cells = {{Integer.toString(daily.streak(today)), "gün üst üste"}, {Integer.toString(daily.played()), "gün oynadın"}, {daily.best() == null ? "–" : Integer.toString(daily.best()), "en iyi sonuç"}};
+        for (String[] x : cells) {
+            LinearLayout c = new LinearLayout(this);
+            c.setOrientation(LinearLayout.VERTICAL);
+            c.addView(title(x[0], 24, 0xFFFFFFFF), fill());
+            c.addView(label(x[1], 12, 0x99FFFFFF), fill());
+            nums.addView(c, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        }
+        nums.setPadding(0, px(14), 0, 0);
+        b.addView(nums);
+        openPage("Günün Eli", new MenuArt.Backdrop(this, prefs.theme()), cols);
+    }
+
+    private static LinearLayout.LayoutParams fill() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private LinearLayout.LayoutParams growLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(44), 1);
+        lp.setMargins(px(4), 0, px(4), 0);
+        return lp;
+    }
+
+    /** A key on a page. */
+    private View press(String name, boolean primary, Runnable act) {
+        TextView t = title(name, 15, primary ? 0xFF1C1408 : 0xFFFFFFFF);
+        t.setBackground(primary ? surface(0xFFF6CF7C, 0xFFD99A33, 21, 0x66FFFFFF) : surface(0x33FFFFFF, 0x1FFFFFFF, 21, 0x40FFFFFF));
+        onTap(t, v -> act.run());
+        return t;
+    }
+
+    /** 101 points as people say them: minus 101 is a bonus, not a penalty. */
+    private static String points(int p) { return p < 0 ? p + " puan" : p + " ceza"; }
+
+    private void playDaily(LocalDate d) {
+        day = d;
+        counts = daily.get(d) == null;
+        Game g = null;
+        String saved = counts && !demo && prefs.dailyDay().equals(d.toString()) ? prefs.dailySave() : null;
+        if (saved != null) try { g = Game.load(saved, DailyLog.seed(d)); } catch (IllegalArgumentException e) { /* starts again */ }
+        if (g == null) g = DailyLog.game(d, prefs.name());
+        play(g, Kind.DAILY, DailyLog.LEVEL, DailyLog.seed(d), "Günün eli");
+    }
+
+    private void shareDaily(LocalDate d) {
+        int[] r = daily.get(d);
+        if (r == null) return;
+        int streak = daily.streak(d);
+        String s = "Okey · Günün Eli · " + dayName(d) + "\n" + (r[1] == 1 ? "1. oldum, " : r[1] + ". oldum, ") + points(r[0])
+                + (streak > 1 ? "\n" + streak + " gündür üst üste oynuyorum" : "") + "\nAynı taşlarla sen kaç yaparsın?\n" + APP_URL;
+        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, s), "Sonucu paylaş"));
+    }
+
+    // ------------------------------------------------------------------ tournament
+
+    private void showCup() {
+        leaveGame();
+        LinearLayout all = new LinearLayout(this);
+        all.setOrientation(LinearLayout.VERTICAL);
+        all.setPadding(0, px(10), 0, px(16));
+        MenuArt.Backdrop back = new MenuArt.Backdrop(this, prefs.theme());
+        if (cup == null) {
+            LinearLayout s = section(all, "NASIL OYNANIR");
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(new Fx.Icon(this, 1, ""), new LinearLayout.LayoutParams(px(96), px(110)));
+            TextView t = label("16 oyuncu, dörder kişilik masalar. Her masanın ilk ikisi üst tura çıkar; finali kazanan kupayı alır.\n\n"
+                    + "Rakipler her turda güçlenir: ilk tur kolay, yarı final orta, final zor. 101'de 1, 2 ve 3 el; klasikte 4, 6 ve 8 puanla oynanır.", 14, 0xE6FFFFFF);
+            t.setGravity(Gravity.START);
+            t.setPadding(px(16), 0, 0, 0);
+            row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            s.addView(row, rowLp());
+            s.addView(caption("Oyun"));
+            int[] pick = {0};
+            s.addView(segments(new String[]{"101 Okey", "Klasik Okey"}, 0, i -> pick[0] = i));
+            LinearLayout keys = new LinearLayout(this);
+            keys.setPadding(0, px(14), 0, 0);
+            keys.addView(press("Turnuvaya başla", true, () -> newCup(pick[0] == 0 ? Game.Mode.YUZBIR : Game.Mode.CLASSIC)), growLp());
+            s.addView(keys);
+        } else {
+            String who = cup.rounds.size() == 4 ? cup.rounds.get(3).get(0) : null;
+            String say = cup.won ? "Şampiyon sensin!" : cup.out ? (who != null ? "Finalde kupayı " + who + " aldı." : Cup.ROUNDS[cup.round] + " masasında elendin.")
+                    : (cup.mode == Game.Mode.CLASSIC ? "Klasik" : "101") + " · " + Cup.ROUNDS[cup.round] + ": " + (cup.round == 2 ? "kazanan kupayı alır" : "ilk iki üst tura çıkar");
+            all.addView(title(say, 16, cup.out ? 0xE6FFFFFF : 0xFFF4C872));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(238));
+            lp.topMargin = px(6);
+            all.addView(new Fx.Bracket(this, cup, prefs.name(), prefs.avatar()), lp);
+            LinearLayout keys = new LinearLayout(this);
+            keys.setGravity(Gravity.CENTER);
+            keys.setPadding(0, px(10), 0, 0);
+            if (cup.running()) {
+                keys.addView(press("Turnuvayı bırak", false, () -> confirm("Bu turnuva silinsin mi? Yenisine baştan başlarsın.", "Bırak", () -> { dropCup(); showCup(); })), keyLp());
+                keys.addView(press(!demo && prefs.cupSave() != null ? "Maça devam et" : "Masaya otur", true, this::playCup), keyLp());
+            } else keys.addView(press("Yeni turnuva", true, () -> { dropCup(); showCup(); }), keyLp());
+            all.addView(keys);
+        }
+        openPage("Turnuva", back, all);
+        if (cup != null && cup.won) {
+            FrameLayout page = (FrameLayout) stage.getChildAt(stage.getChildCount() - 1);
+            page.addView(new Fx.Confetti(this, 150), match());
+        }
+    }
+
+    private void newCup(Game.Mode mode) {
+        cup = Cup.start(mode, new Random());
+        if (!demo) { prefs.cup(cup.save()); prefs.cupSave(null); }
+        showCup();
+    }
+
+    private void dropCup() {
+        cup = null;
+        if (!demo) { prefs.cup(null); prefs.cupSave(null); }
+    }
+
+    private void playCup() {
+        long seed = System.nanoTime();
+        Game g = null;
+        String saved = demo ? null : prefs.cupSave();
+        if (saved != null) try { g = Game.load(saved, seed); } catch (IllegalArgumentException e) { /* the table starts again */ }
+        if (g == null) g = cup.game(prefs.name(), seed);
+        play(g, Kind.CUP, cup.level(), seed, Cup.ROUNDS[cup.round]);
     }
 
     /** The winning hand split into its sets/runs (or pairs), with null as the gap between them. */
@@ -1009,6 +1461,11 @@ public final class MainActivity extends Activity implements GameView.Host {
             + "• Her açış bir öncekini geçmeli: biri 120 ile açtıysa sonraki en az 121 ile açar. Çiftler ayrı sayılır: "
             + "biri 6 çiftle açtıysa sonraki en az 7 çift ister.\n"
             + "• Eşlide takım bu sınırı bir kez geçer: eşin açtıysa sana 101 (ya da 5 çift) yeter.\n\n"
+            + "TEK BAŞINA\n"
+            + "• Günün Eli: her gün tek el 101. Taşlar ve rakipler o gün herkese aynıdır; sonucunu paylaşıp arkadaşlarınla karşılaştırabilirsin.\n"
+            + "• Turnuva: 16 oyuncu, üç tur. Masanın ilk ikisi üst tura çıkar, finali kazanan kupayı alır. Rakipler her turda güçlenir.\n"
+            + "• Rakiplerin huyu isimlerine bağlıdır ve hiç değişmez: kimi çifte gider, kimi okeyini saklar, kimi açmak için acele etmez. Oyunda bir rakibe dokununca huyu yazar.\n"
+            + "• El özeti: el bitince hangi hamlenin sana zaman kaybettirdiğini gösterir.\n\n"
             + "KISAYOLLAR\n"
             + "• Seri Diz perleri, Çift Diz çiftleri yan yana dizer. Taşları ıstakada sürükleyerek de dizebilirsin.\n"
             + "• Okeye iki kez dokunmak ya da Okeyi Çevir düğmesi onu ters çevirir; okey sürükleyerek atılır.\n"

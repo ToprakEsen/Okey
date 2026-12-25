@@ -8,7 +8,7 @@
 [![İndir](https://img.shields.io/badge/İndir-Okey.apk-E8B04B?style=for-the-badge&logo=android&logoColor=white)](https://raw.githubusercontent.com/ToprakEsen/Okey/main/apk/Okey.apk)
 [![Son sürüm](https://img.shields.io/github/v/release/ToprakEsen/Okey-releases?style=for-the-badge&label=s%C3%BCr%C3%BCm&color=11463F)](https://github.com/ToprakEsen/Okey-releases/releases/latest)
 ![Android 8+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)
-![Boyut](https://img.shields.io/badge/boyut-110%20KB-555?style=for-the-badge)
+![Boyut](https://img.shields.io/badge/boyut-140%20KB-555?style=for-the-badge)
 
 <img src="docs/menu.png" width="720" alt="Ana menü">
 
@@ -77,6 +77,25 @@
   <img src="docs/yuzbir.png" width="49%" alt="101 okey masası">
 </p>
 
+## Tek başına
+
+| | |
+|---|---|
+| 🎓 **Öğretici** | Okeyi hiç bilmeyenler için dokuz adımlık, oynayarak öğreten bir el: diz, çek, aç, at, işle, okeyi al, bitir |
+| 📅 **Günün Eli** | Her gün tek el 101; taşlar ve rakipler o gün herkese aynı. Sonucunu paylaş, arkadaşlarınla karşılaştır, serini koru |
+| 🏆 **Turnuva** | 16 oyuncu, üç tur. Masanın ilk ikisi üst tura çıkar, finali kazanan kupayı alır. Rakipler her turda güçlenir; klasik ya da 101 |
+| 🎭 **Karakterli rakipler** | Fatma çifte gider, Mehmet okeyini saklar, Hasan acele etmez… Huylar isme bağlıdır; oyunda rakibe dokununca yazar |
+| 🔍 **El özeti** | El bitince: "1. turda attığın siyah 9 taşını tutsaydın 4. turda 110 ile açabilirdin." Elinin tur tur gelişimiyle birlikte |
+
+<p align="center">
+  <img src="docs/ogretici.png" width="49%" alt="Öğretici: taş işleme adımı">
+  <img src="docs/turnuva.png" width="49%" alt="Turnuva tablosu">
+</p>
+<p align="center">
+  <img src="docs/gunun-eli.png" width="49%" alt="Günün Eli">
+  <img src="docs/el-ozeti.png" width="49%" alt="El özeti">
+</p>
+
 ## Özellikler
 
 | | |
@@ -84,6 +103,7 @@
 | 🎯 **İki sıralı ıstaka** | Taşları sürükle-bırakla diz; bir taşa iki kez dokunmak onu atar |
 | 🧩 **Seri Diz / Çift Diz** | Perleri ya da çiftleri tek dokunuşla yan yana dizer (101'de açılışta en çok puanı getirecek perleri öne alır) |
 | 💡 **İpucu** | Ne yapman gerektiğini söyler: soldakini al ya da desteden çek, aç, işle, hangi taşı atacağın (taşı da seçer). "Aç (133)" düğmesi açılış puanını gösterir |
+| 🔢 **Elin kaç** | 101'de elindeki perlerin puanı, açana kadar ıstakanın sol üstünde hep yazar; yetince yeşile döner |
 | 💾 **Kaldığın yerden devam** | Oyundan çıkınca ya da telefon uygulamayı kapatınca oyun kaydedilir; menüde **Devam Et** ile sürer |
 | 🟢 **İşlek taş işareti** | 101'de yerdeki bir pere eklenebilen taşlar yeşil parlar, üstlerinde küçük bir ok çıkar (atarsan 101 ceza, bilmen iyi olur) |
 | 🔄 **Okeyi ters çevirme** | Okeye iki kez dokun ya da **Okeyi Çevir** de: masadaki gibi yüzü kapalı durur |
@@ -95,7 +115,7 @@
 | 🎨 **Temalar** | Masa: yeşil, lacivert, bordo, ahşap · Istaka: ceviz, meşe, siyah · Taş: fildişi, beyaz, koyu; istersen büyük rakamlı |
 | ⏱️ **Hamle süresi** | İsteğe bağlı 15 / 30 / 60 sn; süre dolunca taş senin yerine çekilip atılır |
 | 📊 **El sonu ve istatistik** | Kazanan, sayarak artan puanlar, kazanınca konfeti; oyun türüne göre kazanma yüzdesi, en yüksek açılış, galibiyet serisi |
-| 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 12 madalya, ilerleme çubuklarıyla |
+| 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 15 madalya, ilerleme çubuklarıyla |
 | 🔔 **Ses ve titreşim** | Taş sesi uygulamanın içinde üretilir; ikisi de kapatılabilir |
 | 🔄 **Otomatik güncelleme** | Yeni sürümü kendisi indirir, doğrular ve kurar |
 
@@ -146,6 +166,11 @@ app/src/main/java/io/github/toprakesen/okey/
 │   ├── Game.java      Kurallar, el akışı, puanlama (klasik + 101)
 │   ├── Solver.java    Per çözücü: okeyli set/seri araması, 101 açılış puanı
 │   ├── Bot.java       Bilgisayar rakipler
+│   ├── Rivals.java    Rakiplerin adları ve huyları
+│   ├── Lesson.java    Öğretici el
+│   ├── DailyLog.java  Günün eli ve sonuçları
+│   ├── Cup.java       Turnuva
+│   ├── Review.java    El özeti
 │   ├── Meld.java      Yerdeki perler ve işleme
 │   ├── Records.java   İstatistik ve başarımlar
 │   └── Player.java    Oyuncu ve 2×15 ıstaka
@@ -169,12 +194,13 @@ app/src/main/java/io/github/toprakesen/okey/
 
 Çözücü testlerine ek olarak her moddan (klasik, 101, eşli, katlamalı) **yüzlerce bot-bot oyunu** oynatır ve her hamleden
 sonra 106 taşın her birinin tek bir yerde durduğunu, botların takılmadığını ve yerdeki her perin geçerli olduğunu denetler.
-Oyunlar arada kaydedilip yeniden açılır ve kayıttan açılan kopyayla sürdürülür.
+Oyunlar arada kaydedilip yeniden açılır ve kayıttan açılan kopyayla sürdürülür. Karakterlerin gerçekten farklı oynadığı
+420 elde ölçülür; günün elinin yarıda bırakılınca da aynı sürdüğü denetlenir.
 
 Emülatörde hızlı deneme (botlar senin yerine de oynar):
 
 ```powershell
-adb shell am start -n io.github.toprakesen.okey/.MainActivity --es demo 101   # ya da classic, 101esli; 101el / 101esliel: sen açınca kontrol sana geçer; 101win, classicwin: kazanılmış oyunun sonu; stats: örnek istatistik
+adb shell am start -n io.github.toprakesen.okey/.MainActivity --es demo 101   # ya da classic, 101esli; 101el / 101esliel: sen açınca kontrol sana geçer; 101win, classicwin: kazanılmış oyunun sonu; stats, daily, cup, cupwon, cupplay, summary, lesson: yeni ekranlar
 ```
 
 ## Kurallar hakkında
