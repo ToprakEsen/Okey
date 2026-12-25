@@ -210,7 +210,9 @@ Hepsi [CC0](https://creativecommons.org/publicdomain/zero/1.0/) lisanslı (serbe
 - Istakaya ve masaya konan, birbirine değen taşlar: [Domino pieces hit](https://freesound.org/s/329098/), Macif
 - Masaya vurulan taş: [domino stone on the table](https://freesound.org/s/197867/), Millavsb
 - Karıştırma: [domino shuffle](https://freesound.org/s/197868/), Millavsb
-- Menü, uyarı, kazanma ve kaybetme: [VCSL](https://github.com/sgossner/VCSL) çalgı kayıtlarından bestelendi (Versilian Studios)
+- Çalgılar (klarnet, keman, telliler, darbuka, tef, zil, el çırpma): [VCSL](https://github.com/sgossner/VCSL) ve [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) nota kayıtlarından bestelendi
+- Çay kaşığı: [tea stir](https://freesound.org/s/181256/), tembelkaptan
+- Alkış: [small group clapping](https://freesound.org/s/347034/), gladkiy
 
 ## Kurallar hakkında
 
