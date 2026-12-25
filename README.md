@@ -116,7 +116,7 @@
 | ⏱️ **Hamle süresi** | İsteğe bağlı 15 / 30 / 60 sn; süre dolunca taş senin yerine çekilip atılır |
 | 📊 **El sonu ve istatistik** | Kazanan, sayarak artan puanlar, kazanınca konfeti; oyun türüne göre kazanma yüzdesi, en yüksek açılış, galibiyet serisi |
 | 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 15 madalya, ilerleme çubuklarıyla |
-| 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur. Menü, uyarı, kazanma ve kaybetme sesleri gerçek çalgılarla; ikisi de kapatılabilir |
+| 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur. Menü, uyarı, kazanma ve kaybetme sesleri kahvehane fasılı; kazanma ezgisi ayarlardan seçilir (Roman havası, oyun havası, karışık). Ses ve titreşim ayrı ayrı kapatılabilir |
 | 🔄 **Otomatik güncelleme** | Yeni sürümü kendisi indirir, doğrular ve kurar |
 
 <p align="center">

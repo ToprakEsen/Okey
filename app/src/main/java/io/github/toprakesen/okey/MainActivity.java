@@ -117,6 +117,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         });
         sounds = new Sounds(this);
         sounds.enabled = prefs.sound();
+        sounds.tune = prefs.winTune();
         FrameLayout all = new FrameLayout(this);
         stage = new FrameLayout(this);
         notes = new FrameLayout(this);
@@ -293,6 +294,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     private void showMenu() {
+        sounds.stopTune();
         leaveGame();
         inSettings = false;
         setBackHandler(false);
@@ -513,6 +515,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         inSettings = false;
         summary = null;
         sounds.enabled = prefs.sound();
+        sounds.stopTune();
         gameView = new GameView(this, game, level, seed, this, prefs, sounds);
         gameView.tag = tag;
         if (lesson != null) gameView.teach(lesson);
@@ -1295,7 +1298,17 @@ public final class MainActivity extends Activity implements GameView.Host {
         look.addView(toggle("Okeyi ters tut", "Istakandaki okey yüzü kapalı durur", prefs.okeyDown(), prefs::okeyDown));
 
         LinearLayout more = section(b, "SES VE DİĞER");
-        more.addView(toggle("Ses", null, prefs.sound(), on -> { prefs.sound(on); sounds.enabled = on; }));
+        more.addView(toggle("Ses", null, prefs.sound(), on -> {
+            prefs.sound(on);
+            sounds.enabled = on;
+            if (!on) sounds.stopTune();
+        }));
+        more.addView(caption("Oyunu kazanınca (seçince çalar)"));
+        more.addView(segments(Sounds.TUNES, prefs.winTune(), i -> {
+            prefs.winTune(i);
+            sounds.tune = i;
+            sounds.game(true, 0);
+        }));
         more.addView(toggle("Titreşim", null, prefs.haptics(), prefs::haptics));
         more.addView(toggle("Rakipler konuşsun", null, prefs.chatter(), prefs::chatter));
         more.addView(toggle("Otomatik güncelleme", "Yeni sürümü kendisi indirir ve kurar", prefs.autoUpdate(), prefs::autoUpdate));

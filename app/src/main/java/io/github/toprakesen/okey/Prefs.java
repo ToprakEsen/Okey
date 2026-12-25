@@ -86,6 +86,9 @@ final class Prefs {
 
     boolean sound() { return sp.getBoolean("sound", true); }
     void sound(boolean v) { sp.edit().putBoolean("sound", v).apply(); }
+    /** Tune when a game is won: 0 and 1 as in Sounds, 2 = either. */
+    int winTune() { return sp.getInt("winTune", 0); }
+    void winTune(int v) { sp.edit().putInt("winTune", v).apply(); }
 
     boolean haptics() { return sp.getBoolean("haptics", true); }
     void haptics(boolean v) { sp.edit().putBoolean("haptics", v).apply(); }

@@ -18,8 +18,13 @@ final class Sounds {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random rnd = new Random();
     private final Clip wood, table, tile, slam, shuffle;
-    private final Clip click, select, start, warn, penalty, opened, bonus, handWin, handLose, gameWin, gameLose, tick;
+    private final Clip click, select, start, warn, penalty, opened, bonus, handWin, handLose, gameLose, tick;
+    private final Clip[] gameWin;
+    static final String[] TUNES = {"Roman havası", "Oyun havası", "Karışık"};
     boolean enabled = true;
+    /** Which of TUNES is played when a game is won. */
+    int tune;
+    private int tuneStream;
 
     /** A few takes of the same sound, so that no two moves in a row sound alike. */
     private static final class Clip {
@@ -46,7 +51,7 @@ final class Sounds {
         bonus = clip(c, R.raw.ui_bonus);
         handWin = clip(c, R.raw.ui_handwin);
         handLose = clip(c, R.raw.ui_handlose);
-        gameWin = clip(c, R.raw.ui_gamewin);
+        gameWin = new Clip[]{clip(c, R.raw.ui_gamewin), clip(c, R.raw.ui_gamewin2)};
         gameLose = clip(c, R.raw.ui_gamelose);
         tick = clip(c, R.raw.ui_tick);
     }
@@ -58,13 +63,13 @@ final class Sounds {
     }
 
     /** pan: -1 left … 1 right. */
-    private void play(Clip k, float volume, float pan) {
-        if (!enabled) return;
+    private int play(Clip k, float volume, float pan) {
+        if (!enabled) return 0;
         int n = k.ids.length, i = rnd.nextInt(n);
         if (n > 1 && i == k.last) i = (i + 1) % n;
         k.last = i;
         float v = volume * (n > 1 ? 0.88f + rnd.nextFloat() * 0.12f : 1f), rate = n > 1 ? 0.96f + rnd.nextFloat() * 0.08f : 1f;
-        pool.play(k.ids[i], v * Math.min(1f, 1f - pan), v * Math.min(1f, 1f + pan), 1, 0, rate);
+        return pool.play(k.ids[i], v * Math.min(1f, 1f - pan), v * Math.min(1f, 1f + pan), 1, 0, rate);
     }
 
     private void later(long ms, Runnable r) { if (ms <= 0) r.run(); else handler.postDelayed(r, ms); }
@@ -135,7 +140,18 @@ final class Sounds {
 
     void hand(boolean won, long delay) { later(delay, () -> play(won ? handWin : handLose, 1f, 0)); }
 
-    void game(boolean won, long delay) { later(delay, () -> play(won ? gameWin : gameLose, 1f, 0)); }
+    void game(boolean won, long delay) {
+        later(delay, () -> {
+            stopTune();
+            tuneStream = play(won ? gameWin[tune < gameWin.length ? tune : rnd.nextInt(gameWin.length)] : gameLose, 1f, 0);
+        });
+    }
+
+    /** The tune at the end of a game does not go on over the next one. */
+    void stopTune() {
+        if (tuneStream != 0) pool.stop(tuneStream);
+        tuneStream = 0;
+    }
 
     /** The last seconds of a turn. */
     void tick() { play(tick, 1f, 0); }
