@@ -34,6 +34,18 @@ final class Prefs {
     int theme() { return sp.getInt("theme", 0); }
     void theme(int v) { sp.edit().putInt("theme", v).apply(); }
 
+    /** Index into Themes.RACKS. */
+    int rack() { return sp.getInt("rack", 0); }
+    void rack(int v) { sp.edit().putInt("rack", v).apply(); }
+
+    /** Index into Themes.TILES. */
+    int tiles() { return sp.getInt("tiles", 0); }
+    void tiles(int v) { sp.edit().putInt("tiles", v).apply(); }
+
+    /** The human's face, see AvatarArt. */
+    int avatar() { return sp.getInt("avatar", 0); }
+    void avatar(int v) { sp.edit().putInt("avatar", v).apply(); }
+
     boolean bigTiles() { return sp.getBoolean("bigTiles", false); }
     void bigTiles(boolean v) { sp.edit().putBoolean("bigTiles", v).apply(); }
 

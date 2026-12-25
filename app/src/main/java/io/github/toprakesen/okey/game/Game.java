@@ -320,7 +320,13 @@ public final class Game {
 
     private void penalty(int p, String why) {
         players[p].handPenalty += 101;
-        emit(EvType.PENALTY, p, null, players[p].name + " " + why + ": +101 ceza");
+        emit(EvType.PENALTY, p, null, told(p, why) + ": +101 ceza");
+    }
+
+    /** A sentence about what a player did ("okey attı"); the human is spoken to: "Okey attın". */
+    private String told(int p, String did) {
+        if (p != 0) return players[p].name + " " + did;
+        return did.substring(0, 1).toUpperCase(new java.util.Locale("tr")) + did.substring(1) + "n";
     }
 
     /** 101: would discarding this tile cost a penalty? */
@@ -346,7 +352,7 @@ public final class Game {
         players[p].showedIndicator = true;
         for (int q = 0; q < 4; q++)
             if (q != p) { players[q].total -= 1; showDelta[q] -= 1; }
-        emit(EvType.SHOW, p, indicator, players[p].name + " göstergeyi gösterdi");
+        emit(EvType.SHOW, p, indicator, told(p, "göstergeyi gösterdi"));
         return null;
     }
 
@@ -372,7 +378,7 @@ public final class Game {
         r.winningHand = rest;
         r.okey = okey;
         r.pairs = pairs;
-        r.title = pl.name + (okey && pairs ? " çiftten okey atarak bitti!" : okey ? " okey atarak bitti!" : pairs ? " çifte bitti!" : " eli bitirdi!");
+        r.title = told(p, okey && pairs ? "çiftten okey atarak bitti" : okey ? "okey atarak bitti" : pairs ? "çifte bitti" : "eli bitirdi") + "!";
         r.detail = "Diğer oyunculardan " + pts + " puan düştü.";
         for (int q = 0; q < 4; q++) if (q != p) r.delta[q] = -pts;
         finishHand(r);
@@ -418,7 +424,7 @@ public final class Game {
         pl.opened = true;
         pl.openTurn = turnCount;
         pl.openPoints = total;
-        emit(EvType.OPEN, p, null, pl.name + " " + total + " ile açtı");
+        emit(EvType.OPEN, p, null, told(p, total + " ile açtı"));
         return null;
     }
 
@@ -439,7 +445,7 @@ public final class Game {
         pl.opened = pl.pairsOpened = true;
         pl.openTurn = turnCount;
         pl.openPairs = groups.size();
-        emit(EvType.OPEN, p, null, pl.name + " " + groups.size() + " çiftle açtı");
+        emit(EvType.OPEN, p, null, told(p, groups.size() + " çiftle açtı"));
         return null;
     }
 
@@ -479,7 +485,7 @@ public final class Game {
             pl.add(okey, slot);
             if (t == mustUse) mustUse = null;
             if (listener != null) {
-                Event ev = new Event(EvType.TAKE_OKEY, p, okey, pl.name + " yerdeki okeyi aldı");
+                Event ev = new Event(EvType.TAKE_OKEY, p, okey, told(p, "yerdeki okeyi aldı"));
                 ev.meld = meldIndex;
                 ev.pos = pos;
                 listener.onEvent(ev);
@@ -666,11 +672,11 @@ public final class Game {
         r.okey = okey;
         r.pairs = w.pairsOpened;
         r.inOne = inOne;
-        String how = inOne ? " elden bitti" : w.pairsOpened ? " çiftten bitti" : " eli bitirdi";
-        r.title = w.name + how + (okey ? ", okey atarak! (x2)" : "!");
+        String how = inOne ? "elden bitti" : w.pairsOpened ? "çiftten bitti" : "eli bitirdi";
+        r.title = told(p, how) + (okey ? ", okey atarak! (x2)" : "!");
         r.detail = (inOne ? "Elden bitti: diğerleri " + (okey ? 808 : 404) + " ceza yer."
                 : "Açmayanlar " + Math.min(202 * mult, 404) + " ceza yer; açanlar elindeki taşların toplamını yer.")
-                + (partners ? " " + players[partner(p)].name + " (eşi) ceza yazmaz." : "");
+                + (!partners ? "" : partner(p) == 0 ? " Eşin bitirdiği için sen ceza yazmazsın." : " " + players[partner(p)].name + (p == 0 ? " (eşin)" : " (eşi)") + " ceza yazmaz.");
         finishHand(r);
     }
 

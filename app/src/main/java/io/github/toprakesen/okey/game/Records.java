@@ -15,10 +15,12 @@ public final class Records {
 
     public static final class Achievement {
         public final String title, detail;
+        /** A few characters for the medal. */
+        public final String mark;
         public final int have, need;
 
-        Achievement(String title, String detail, int have, int need) {
-            this.title = title; this.detail = detail; this.have = have; this.need = need;
+        Achievement(String mark, String title, String detail, int have, int need) {
+            this.mark = mark; this.title = title; this.detail = detail; this.have = have; this.need = need;
         }
 
         public boolean done() { return have >= need; }
@@ -27,6 +29,8 @@ public final class Records {
     private final Store st;
 
     public Records(Store st) { this.st = st; }
+
+    public int get(String key) { return st.get(key); }
 
     private void add(String key) { st.set(key, st.get(key) + 1); }
 
@@ -63,18 +67,18 @@ public final class Records {
     public List<Achievement> achievements() {
         List<Achievement> l = new ArrayList<>();
         int won = gamesWon();
-        l.add(new Achievement("İlk zafer", "Bir oyun kazan", won, 1));
-        l.add(new Achievement("Usta", "10 oyun kazan", won, 10));
-        l.add(new Achievement("Efsane", "50 oyun kazan", won, 50));
-        l.add(new Achievement("Seri başı", "Üst üste 3 oyun kazan", st.get("best_streak"), 3));
-        l.add(new Achievement("Durdurulamaz", "Üst üste 5 oyun kazan", st.get("best_streak"), 5));
-        l.add(new Achievement("Dişli rakip", "Zor seviyede bir oyun kazan", st.get("hard_won"), 1));
-        l.add(new Achievement("İyi ortak", "5 eşli oyun kazan", st.get("esli_won"), 5));
-        l.add(new Achievement("Okeyi çakan", "Okey atarak bir el bitir", st.get("okey_finish"), 1));
-        l.add(new Achievement("Çifte giden", "Çiftten bir el bitir", st.get("pairs_finish"), 1));
-        l.add(new Achievement("Elden", "101'de açtığın sırada eli bitir", st.get("in_one"), 1));
-        l.add(new Achievement("Büyük açılış", "101'de en az 150 ile aç", st.get("best_open"), 150));
-        l.add(new Achievement("Emektar", "100 el oyna", st.get("hands"), 100));
+        l.add(new Achievement("1", "İlk zafer", "Bir oyun kazan", won, 1));
+        l.add(new Achievement("10", "Usta", "10 oyun kazan", won, 10));
+        l.add(new Achievement("50", "Efsane", "50 oyun kazan", won, 50));
+        l.add(new Achievement("3×", "Seri başı", "Üst üste 3 oyun kazan", st.get("best_streak"), 3));
+        l.add(new Achievement("5×", "Durdurulamaz", "Üst üste 5 oyun kazan", st.get("best_streak"), 5));
+        l.add(new Achievement("Zor", "Dişli rakip", "Zor seviyede bir oyun kazan", st.get("hard_won"), 1));
+        l.add(new Achievement("Eş", "İyi ortak", "5 eşli oyun kazan", st.get("esli_won"), 5));
+        l.add(new Achievement("★", "Okeyi çakan", "Okey atarak bir el bitir", st.get("okey_finish"), 1));
+        l.add(new Achievement("Çift", "Çifte giden", "Çiftten bir el bitir", st.get("pairs_finish"), 1));
+        l.add(new Achievement("El", "Elden", "101'de açtığın sırada eli bitir", st.get("in_one"), 1));
+        l.add(new Achievement("150", "Büyük açılış", "101'de en az 150 ile aç", st.get("best_open"), 150));
+        l.add(new Achievement("100", "Emektar", "100 el oyna", st.get("hands"), 100));
         return l;
     }
 }

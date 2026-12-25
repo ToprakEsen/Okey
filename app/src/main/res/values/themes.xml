@@ -11,6 +11,12 @@
     <style name="Theme.Okey.Dialog" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">@color/gold</item>
     </style>
+    <style name="Theme.Okey.Overlay" parent="Theme.Okey">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.55</item>
+    </style>
     <color name="felt_dark">#0B2E2A</color>
     <color name="felt">#11463F</color>
     <color name="gold">#E8B04B</color>

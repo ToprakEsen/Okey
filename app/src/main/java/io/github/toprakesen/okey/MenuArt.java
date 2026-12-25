@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.view.View;
@@ -21,7 +20,8 @@ final class MenuArt {
                 {0.97f, 0.16f, 0.28f, 20, 1, 13}, {0.00f, 0.80f, 0.26f, 12, 3, 1}, {0.24f, 1.00f, 0.22f, -14, 1, 5},
                 {0.78f, 1.02f, 0.22f, 10, 0, 9}, {1.00f, 0.84f, 0.30f, -16, 2, 2}};
         private final TileArt art = new TileArt();
-        private final Paint felt = new Paint();
+        private final Paint copy = new Paint();
+        private android.graphics.Bitmap scene;
         private final RectF r = new RectF();
         private int theme;
 
@@ -33,13 +33,13 @@ final class MenuArt {
 
         private void shade(int w, int h) {
             if (w == 0 || h == 0) return;
-            felt.setShader(new RadialGradient(w * 0.5f, h * 0.42f, Math.max(w, h) * 0.7f, Themes.felt(theme),
-                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            scene = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            Textures.table(new Canvas(scene), w, h, theme);
         }
 
         @Override protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
-            c.drawRect(0, 0, w, h, felt);
+            if (scene != null) c.drawBitmap(scene, 0, 0, copy);
             for (float[] t : TILES) {
                 float th = h * t[2], tw = th / 1.36f, x = w * t[0], y = h * t[1];
                 c.save();
@@ -133,19 +133,25 @@ final class MenuArt {
         final TileArt art = new TileArt();
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
-        int theme;
+        private final android.graphics.Path clip = new android.graphics.Path();
+        int theme, rack;
 
-        Preview(Context c, int theme, boolean big) { super(c); this.theme = theme; art.big = big; }
+        Preview(Context c, int theme, int rack, boolean big) { super(c); this.theme = theme; this.rack = rack; art.big = big; }
 
         @Override protected void onDraw(Canvas c) {
-            float vw = getWidth(), vh = getHeight(), h = vh * 0.74f, w = h / 1.36f;
-            p.setShader(new RadialGradient(vw / 2, vh / 2, vw * 0.6f, Themes.felt(theme), new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
-            r.set(0, 0, vw, vh);
-            c.drawRoundRect(r, vh * 0.16f, vh * 0.16f, p);
+            float vw = getWidth(), vh = getHeight(), h = vh * 0.6f, w = h / 1.36f, top = vh * 0.17f;
+            clip.reset();
+            clip.addRoundRect(0, 0, vw, vh, vh * 0.14f, vh * 0.14f, android.graphics.Path.Direction.CW);
+            c.save();
+            c.clipPath(clip);
+            Textures.table(c, vw, vh, theme);
+            r.set(vw * 0.05f, vh * 0.08f, vw * 0.95f, vh * 0.92f);
+            Textures.rack(c, r, vh * 0.08f, rack, h * 0.07f, top + h * 0.98f);
+            c.restore();
             int[][] t = {{0, 7}, {1, 8}, {2, 12}, {3, 1}, {-1, 0}};
             float x = vw / 2 - w * 1.1f * t.length / 2 + w * 0.05f;
             for (int[] a : t) {
-                r.set(x, vh / 2 - h / 2, x + w, vh / 2 + h / 2);
+                r.set(x, top, x + w, top + h);
                 art.faceOf(c, r, a[0], a[1], false, false, 1f);
                 x += w * 1.1f;
             }

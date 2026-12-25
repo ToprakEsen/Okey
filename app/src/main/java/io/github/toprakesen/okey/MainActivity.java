@@ -1,7 +1,9 @@
 package io.github.toprakesen.okey;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
@@ -31,10 +33,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
-import android.widget.TableLayout;
-import android.widget.TableRow;
 import android.widget.TextView;
-import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
@@ -66,7 +65,11 @@ public final class MainActivity extends Activity implements GameView.Host {
     private GameView gameView;
     private boolean demo, inSettings;
     private Records records;
-    private AlertDialog handDialog;
+    private Dialog handDialog;
+    /** Earned in the hand that just ended; shown on its result card. */
+    private List<Records.Achievement> fresh = new ArrayList<>();
+    /** The current page, and above it short messages. */
+    private FrameLayout stage, notes;
 
     private TextView footer;
     private boolean updating, checkedThisRun, autoInstallTried;
@@ -78,21 +81,80 @@ public final class MainActivity extends Activity implements GameView.Host {
         super.onCreate(b);
         dp = getResources().getDisplayMetrics().density;
         prefs = new Prefs(this);
-        records = new Records(new Records.Store() {
+        TileArt.style = prefs.tiles();
+        String demo = getIntent().getStringExtra("demo");
+        // test runs keep their own counters and do not touch the real ones
+        if (demo != null) records = new Records(demoStore(demo.equals("stats")));
+        else records = new Records(new Records.Store() {
             @Override public int get(String key) { return prefs.stat(key); }
             @Override public void set(String key, int value) { prefs.stat(key, value); }
         });
         sounds = new Sounds(this);
         sounds.enabled = prefs.sound();
+        FrameLayout all = new FrameLayout(this);
+        stage = new FrameLayout(this);
+        notes = new FrameLayout(this);
+        all.addView(stage, match());
+        all.addView(notes, match());
+        setContentView(all);
         showMenu();
-        immersive(); // needs the decor view, which setContentView creates
-        String demo = getIntent().getStringExtra("demo");
-        if (demo != null) {
+        immersive(getWindow()); // needs the decor view, which setContentView creates
+        if ("stats".equals(demo)) showStats();
+        else if (demo != null && demo.endsWith("win")) { this.demo = true; showWonGame(demo.startsWith("101") ? Game.Mode.YUZBIR : Game.Mode.CLASSIC, demo.contains("esli")); }
+        else if (demo != null) {
             this.demo = true;
             startGame(demo.startsWith("101") ? Game.Mode.YUZBIR : Game.Mode.CLASSIC, demo.contains("esli"));
             if (demo.endsWith("okey")) gameView.skipToOkey();
             else gameView.setAutoplay(true, demo.endsWith("el"));
         }
+    }
+
+    private static Records.Store demoStore(boolean filled) {
+        java.util.Map<String, Integer> m = new java.util.HashMap<>();
+        if (filled) {
+            String[] k = {"classic_played", "classic_won", "yuzbir_played", "yuzbir_won", "hands", "hands_won", "okey_finish", "best_open", "streak", "best_streak"};
+            int[] v = {14, 6, 9, 5, 61, 19, 2, 142, 2, 4};
+            for (int i = 0; i < k.length; i++) m.put(k[i], v[i]);
+        }
+        return new Records.Store() {
+            @Override public int get(String key) { return m.getOrDefault(key, 0); }
+            @Override public void set(String key, int value) { m.put(key, value); }
+        };
+    }
+
+    /** Test mode (--es demo classicwin|101win|101esliwin): plays unseen until the human has won a game, then shows its end. */
+    private void showWonGame(Game.Mode mode, boolean partners) {
+        String[] names = {prefs.name(), "Elif", "Kemal", "Derya"};
+        for (int n = 0; n < 60; n++) {
+            Game g = new Game(mode, names, 1, 2, n, partners, false);
+            io.github.toprakesen.okey.game.Bot[] b = new io.github.toprakesen.okey.game.Bot[4];
+            for (int i = 0; i < 4; i++) b[i] = new io.github.toprakesen.okey.game.Bot(2, n * 4L + i);
+            g.startHand();
+            for (int i = 0; i < 2000 && g.phase != Game.Phase.GAME_OVER; i++) {
+                if (g.phase == Game.Phase.HAND_OVER) g.nextHand();
+                else if (g.phase == Game.Phase.DRAW) b[g.turn].draw(g, g.turn);
+                else b[g.turn].play(g, g.turn);
+            }
+            if (g.phase != Game.Phase.GAME_OVER || !g.humanWon() || g.last.winner != 0) continue;
+            play(g);
+            onHandOver(g.last);
+            ui.postDelayed(() -> onHandEnd(g.last), 600);
+            return;
+        }
+    }
+
+    /** Shows a page: it fades in over the old one. */
+    private void go(View next) {
+        while (stage.getChildCount() > 1) stage.removeViewAt(0);
+        final View old = stage.getChildCount() > 0 ? stage.getChildAt(0) : null;
+        next.setClickable(true); // touches must not reach the page below
+        stage.addView(next, match());
+        if (old == null) return;
+        old.animate().cancel();
+        next.setAlpha(0f);
+        next.setScaleX(1.04f);
+        next.setScaleY(1.04f);
+        next.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260).withLayer().withEndAction(() -> stage.removeView(old));
     }
 
     @Override protected void onPause() {
@@ -112,13 +174,13 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     @Override protected void onResume() {
         super.onResume();
-        immersive();
+        immersive(getWindow());
         if (game == null) maybeCheckUpdate(false);
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) immersive();
+        if (hasFocus) immersive(getWindow());
     }
 
     @Override protected void onDestroy() {
@@ -128,8 +190,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     @SuppressWarnings("deprecation")
-    private void immersive() {
-        Window w = getWindow();
+    private static void immersive(Window w) {
         if (Build.VERSION.SDK_INT >= 30) {
             w.setDecorFitsSystemWindows(false);
             WindowInsetsController c = w.getInsetsController();
@@ -209,7 +270,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         sv.setFillViewport(true);
         sv.addView(page, match());
         root.addView(sv, match());
-        setContentView(root);
+        go(root);
         installUpdateIfReady();
     }
 
@@ -325,7 +386,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         game = g;
         sounds.enabled = prefs.sound();
         gameView = new GameView(this, game, prefs.level(), this, prefs, sounds);
-        setContentView(gameView);
+        go(gameView);
         setBackHandler(true);
         final GameView v = gameView;
         v.post(v::start);
@@ -393,106 +454,255 @@ public final class MainActivity extends Activity implements GameView.Host {
         showDialog(dialog().setMessage(message).setPositiveButton(yes, (d, w) -> onYes.run()).setNegativeButton("Vazgeç", null));
     }
 
-    @Override public void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+    /** A short message: on the table in its status line, elsewhere on a small card at the bottom. */
+    private void toast(String s) {
+        if (gameView != null) { gameView.note(s); return; }
+        TextView t = title(s, 15, 0xFF2A1B08);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0xFFFFF3DC);
+        g.setCornerRadius(px(22));
+        t.setBackground(g);
+        t.setElevation(px(8));
+        t.setPadding(px(22), px(11), px(22), px(11));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        lp.setMargins(px(24), 0, px(24), px(40));
+        notes.removeAllViews();
+        notes.addView(t, lp);
+        t.setAlpha(0f);
+        t.setTranslationY(px(24));
+        t.animate().alpha(1f).translationY(0).setDuration(220).withEndAction(() ->
+                t.animate().alpha(0f).setStartDelay(2200).setDuration(260).withEndAction(() -> notes.removeView(t)));
+    }
 
     /** Hand result (r != null) or the score table (r == null). */
     @Override public void onHandEnd(Game.HandResult r) {
         if (game == null || isFinishing()) return;
         if (handDialog != null && handDialog.isShowing()) handDialog.dismiss();
+        final Dialog d = new Dialog(this, R.style.Theme_Okey_Overlay);
+        handDialog = d;
+        boolean classic = game.classic(), over = r != null && r.gameOver;
+        boolean tie = over && game.partners && game.teamTotal(0) == game.teamTotal(1);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setClickable(true);
+        card.setPadding(px(22), px(16), px(22), px(14));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF2E3A3B, 0xFF1A2122});
+        g.setCornerRadius(px(24));
+        g.setStroke(px(1), 0x40F4C872);
+        card.setBackground(g);
+        card.setElevation(px(12));
+
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(px(22), px(8), px(22), px(4));
-        boolean classic = game.classic();
+        LinearLayout body = new LinearLayout(this);
+        body.setGravity(Gravity.CENTER_VERTICAL);
+        box.addView(body);
 
-        if (r != null && !r.detail.isEmpty()) {
-            TextView d = new TextView(this);
-            d.setText(r.detail);
-            d.setTextColor(0xCCFFFFFF);
-            d.setTextSize(14);
-            box.addView(d);
-        }
-        if (r != null && !r.winningHand.isEmpty()) {
-            HandStrip hs = new HandStrip(this, grouped(r.winningHand, game.jokers), game.jokers);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(52));
-            lp.topMargin = px(10);
-            box.addView(hs, lp);
+        if (r != null) {
+            // left: who won, large
+            int first = over ? r.ranking[0] : r.winner;
+            int[] seats = first < 0 || tie ? new int[0] : over && game.partners ? new int[]{first, Game.partner(first)} : new int[]{first};
+            String[] names = new String[4];
+            for (int i = 0; i < 4; i++) names[i] = game.players[i].name;
+            boolean mine = over ? game.humanWon() : r.winner == 0;
+            LinearLayout left = new LinearLayout(this);
+            left.setOrientation(LinearLayout.VERTICAL);
+            left.setGravity(Gravity.CENTER);
+            View face = new Fx.Portrait(this, names, prefs.avatar(), mine, over && !tie, seats);
+            left.addView(face, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(124)));
+            pop(face);
+            String head = r.title;
+            if (over) {
+                String winner = names[first] + (game.partners ? " ve " + names[Game.partner(first)] : "");
+                head = tie ? "Oyun berabere bitti" : mine ? (game.partners ? "Tebrikler, kazandınız!" : "Tebrikler, kazandın!") : "Oyunu " + winner + " kazandı";
+            }
+            TextView h = title(head, 20, mine ? 0xFFF4C872 : 0xFFFFFFFF);
+            h.setPadding(0, px(6), 0, 0);
+            left.addView(h);
+            String about = over ? r.title + " " + r.detail : r.detail;
+            if (!about.trim().isEmpty()) {
+                TextView a = label(about.trim(), 12.5f, 0xB3FFFFFF);
+                a.setPadding(0, px(4), 0, 0);
+                left.addView(a);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.rightMargin = px(20);
+            body.addView(left, lp);
         }
 
-        TableLayout t = new TableLayout(this);
-        t.setStretchAllColumns(true);
-        t.setPadding(0, px(12), 0, 0);
-        t.addView(row(new String[]{"Oyuncu", r != null ? "Bu el" : "", classic ? "Puan" : "Toplam ceza"}, true, false));
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        if (r == null) {
+            TextView t = title("Puan tablosu", 20, 0xFFFFFFFF);
+            t.setGravity(Gravity.START);
+            rows.addView(t);
+        }
+        TextView unit = label(classic ? "Puan" : "Toplam ceza", 12, 0x99FFFFFF);
+        unit.setGravity(Gravity.END);
+        unit.setPadding(0, 0, px(12), px(2));
+        rows.addView(unit);
         int[] rank = game.ranking();
         for (int i = 0; i < 4; i++) {
             int s = rank[i];
-            String delta = r == null ? "" : (r.delta[s] > 0 ? "+" : "") + r.delta[s];
-            if (r != null && r.delta[s] == 0) delta = "0";
             String name = game.players[s].name + (game.partners && s == 2 ? " (eşin)" : "");
-            t.addView(row(new String[]{(game.partners ? "" : (i + 1) + ". ") + name, delta, Integer.toString(game.players[s].total)}, false, s == 0));
+            rows.addView(scoreRow(i, s, name, r == null ? null : r.delta[s], game.players[s].total, s == 0), rowLp());
         }
-        if (game.partners) {
-            // team lines: the sum of both seats
-            for (int team = 0; team < 2; team++) {
-                String d = "";
-                if (r != null) { int x = r.delta[team] + r.delta[team + 2]; d = (x > 0 ? "+" : "") + x; }
-                String label = team == 0 ? "Takımın (" + game.players[0].name + " + " + game.players[2].name + ")"
-                        : "Rakip (" + game.players[1].name + " + " + game.players[3].name + ")";
-                t.addView(row(new String[]{label, d, Integer.toString(game.teamTotal(team))}, false, team == 0));
-            }
-        }
-        box.addView(t);
+        if (game.partners)
+            for (int team = 0; team < 2; team++)
+                rows.addView(scoreRow(4 + team, -1, team == 0 ? "Takımın toplamı" : "Rakiplerin toplamı",
+                        r == null ? null : r.delta[team] + r.delta[team + 2], game.teamTotal(team), team == 0), rowLp());
+        body.addView(rows, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.25f));
 
-        TextView foot = new TextView(this);
-        foot.setTextColor(0x99FFFFFF);
-        foot.setTextSize(12);
+        if (r != null && !r.winningHand.isEmpty()) {
+            HandStrip hs = new HandStrip(this, grouped(r.winningHand, game.jokers), game.jokers);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(50));
+            lp.topMargin = px(10);
+            box.addView(hs, lp);
+        }
+        if (r != null) for (Records.Achievement a : fresh) box.addView(freshRow(a), rowLp());
+
+        TextView foot = label(classic ? "Herkes " + game.startPoints + " puanla başlar; puanı 0'a inen olunca oyun biter. En çok puan kalan kazanır."
+                : "El " + game.handNo + "/" + game.handsTotal + " · Toplamda en az cezası olan " + (game.partners ? "takım " : "") + "kazanır."
+                + (game.doubling ? " Katlamalı: her açış öncekini geçmeli." : ""), 12, 0x80FFFFFF);
         foot.setPadding(0, px(10), 0, 0);
-        foot.setText(classic ? "Herkes " + game.startPoints + " puanla başlar; puanı 0'a inen olunca oyun biter. En çok puan kalan kazanır."
-                : game.handsTotal + " elin toplamında en az cezası olan " + (game.partners ? "takım " : "") + "kazanır. El " + game.handNo + "/" + game.handsTotal + "."
-                + (game.doubling ? " Katlamalı: her açış öncekini geçmeli." : ""));
-        box.addView(foot);
+        if (!over) box.addView(foot);
 
         ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
         sv.addView(box);
-        AlertDialog.Builder b = dialog().setView(sv).setCancelable(r == null);
-        if (r == null) {
-            b.setTitle("Puan tablosu").setPositiveButton("Kapat", null);
-        } else if (r.gameOver) {
-            String winner = game.players[r.ranking[0]].name;
-            if (game.partners) winner += " ve " + game.players[Game.partner(r.ranking[0])].name;
-            String title = game.humanWon() ? (game.partners ? "Tebrikler, kazandınız!" : "Tebrikler, kazandın!")
-                    : game.partners && game.teamTotal(0) == game.teamTotal(1) ? "Oyun bitti · berabere" : "Oyun bitti · kazanan " + winner;
-            b.setTitle(title)
-                    .setPositiveButton("Yeni oyun", (d, w) -> startGame(game.mode, game.partners))
-                    .setNegativeButton("Ana menü", (d, w) -> showMenu());
-        } else {
-            b.setTitle(r.title)
-                    .setPositiveButton("Sonraki el", (d, w) -> { if (gameView != null) gameView.nextHand(); })
-                    .setNegativeButton("Ana menü", (d, w) -> showMenu());
+        card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        LinearLayout keys = new LinearLayout(this);
+        keys.setGravity(Gravity.CENTER);
+        keys.setPadding(0, px(12), 0, 0);
+        if (r == null) keys.addView(key("Kapat", true, d, () -> { }), keyLp());
+        else {
+            keys.addView(key("Ana menü", false, d, this::showMenu), keyLp());
+            if (over) keys.addView(key("Yeni oyun", true, d, () -> startGame(game.mode, game.partners)), keyLp());
+            else keys.addView(key("Sonraki el", true, d, () -> { if (gameView != null) gameView.nextHand(); }), keyLp());
         }
-        handDialog = showDialog(b);
-        if (r != null && r.gameOver && game.humanWon()) sounds.chime();
+        card.addView(keys);
+
+        FrameLayout root = new FrameLayout(this);
+        root.setPadding(px(20), px(12), px(20), px(12));
+        int screen = getResources().getDisplayMetrics().widthPixels;
+        root.addView(card, new FrameLayout.LayoutParams(Math.min(px(r == null ? 440 : 700), screen - px(40)), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        FrameLayout layers = new FrameLayout(this);
+        layers.addView(root, match());
+        boolean party = over ? game.humanWon() : r != null && r.winner == 0;
+        if (party) layers.addView(new Fx.Confetti(this, over ? 150 : 60), match());
+        if (r == null) root.setOnClickListener(v -> d.dismiss());
+        d.setContentView(layers);
+        d.setCancelable(r == null);
+        d.show();
+        if (d.getWindow() != null) {
+            d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            immersive(d.getWindow());
+        }
+        card.setAlpha(0f);
+        card.setScaleX(0.92f);
+        card.setScaleY(0.92f);
+        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260);
+        if (over && game.humanWon()) sounds.chime();
+    }
+
+    private static void pop(View v) {
+        v.setScaleX(0.3f);
+        v.setScaleY(0.3f);
+        v.animate().scaleX(1f).scaleY(1f).setStartDelay(120).setDuration(480).setInterpolator(new android.view.animation.OvershootInterpolator(1.6f));
+    }
+
+    private LinearLayout.LayoutParams rowLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = px(4);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams keyLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(156), px(42));
+        lp.setMargins(px(8), 0, px(8), 0);
+        return lp;
+    }
+
+    /** A button of the result card: closes it, then does its job. */
+    private View key(String name, boolean primary, Dialog d, Runnable act) {
+        TextView t = title(name, 15, primary ? 0xFF1C1408 : 0xFFFFFFFF);
+        t.setBackground(primary ? surface(0xFFF6CF7C, 0xFFD99A33, 21, 0x66FFFFFF) : surface(0x33FFFFFF, 0x1FFFFFFF, 21, 0x40FFFFFF));
+        onTap(t, v -> { d.dismiss(); act.run(); });
+        return t;
+    }
+
+    /** Face, name, what this hand brought, total (counting up to it). seat < 0: a team. delta null: only the total. */
+    private View scoreRow(int index, int seat, String name, Integer delta, int total, boolean me) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(px(8), px(3), px(12), px(3));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(me ? 0x33E8B04B : 0x14FFFFFF);
+        g.setCornerRadius(px(12));
+        row.setBackground(g);
+        if (seat >= 0) {
+            String[] names = new String[4];
+            for (int i = 0; i < 4; i++) names[i] = game.players[i].name;
+            row.addView(new Fx.Portrait(this, names, prefs.avatar(), false, false, seat), new LinearLayout.LayoutParams(px(32), px(game.partners ? 25 : 32)));
+        } else row.addView(new View(this), new LinearLayout.LayoutParams(px(4), px(25)));
+        TextView n = title(name, 15, me ? 0xFFF4C872 : 0xFFFFFFFF);
+        n.setGravity(Gravity.START);
+        n.setSingleLine(true);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        n.setPadding(px(10), 0, px(6), 0);
+        row.addView(n, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (delta != null) {
+            boolean good = game.classic() ? delta > 0 : delta < 0;
+            TextView c = title((delta > 0 ? "+" : "") + delta, 13, delta == 0 ? 0x99FFFFFF : good ? 0xFF8FE3B0 : 0xFFFFA598);
+            GradientDrawable b = new GradientDrawable();
+            b.setColor(delta == 0 ? 0x1AFFFFFF : good ? 0x333FB27F : 0x33D0514A);
+            b.setCornerRadius(px(10));
+            c.setBackground(b);
+            c.setPadding(px(9), px(2), px(9), px(2));
+            row.addView(c);
+        }
+        TextView t = title(Integer.toString(total), 17, me ? 0xFFF4C872 : 0xFFFFFFFF);
+        t.setGravity(Gravity.END);
+        t.setMinWidth(px(58));
+        row.addView(t);
+        if (delta != null) {
+            row.setAlpha(0f);
+            row.setTranslationX(px(28));
+            row.animate().alpha(1f).translationX(0).setStartDelay(180 + index * 90L).setDuration(260);
+            if (delta != 0) {
+                int from = total - delta;
+                t.setText(Integer.toString(from));
+                ValueAnimator a = ValueAnimator.ofInt(from, total);
+                a.setStartDelay(500 + index * 90L);
+                a.setDuration(900);
+                a.addUpdateListener(x -> t.setText(Integer.toString((Integer) x.getAnimatedValue())));
+                a.start();
+            }
+        }
+        return row;
+    }
+
+    private View freshRow(Records.Achievement a) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(px(12), px(4), px(12), px(4));
+        row.setBackground(surface(0x40F4C872, 0x26F4C872, 14, 0x66F4C872));
+        View b = new Fx.Badge(this, a.mark, true);
+        row.addView(b, new LinearLayout.LayoutParams(px(38), px(42)));
+        pop(b);
+        TextView t = title("Yeni başarım: " + a.title + " · " + a.detail, 14, 0xFFFFE3A6);
+        t.setGravity(Gravity.START);
+        t.setPadding(px(10), 0, 0, 0);
+        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        return row;
     }
 
     @Override public void onHandOver(Game.HandResult r) {
-        if (demo || game == null) return;
-        if (r.gameOver) prefs.clearSave();
-        for (Records.Achievement a : records.record(game, r, prefs.level()))
-            Toast.makeText(this, "🏆 Başarım: " + a.title + " · " + a.detail, Toast.LENGTH_LONG).show();
-    }
-
-    private TableRow row(String[] cells, boolean header, boolean me) {
-        TableRow tr = new TableRow(this);
-        for (int i = 0; i < cells.length; i++) {
-            TextView v = new TextView(this);
-            v.setText(cells[i]);
-            v.setTextSize(header ? 12 : 15);
-            v.setTextColor(header ? 0x99FFFFFF : me ? 0xFFE8B04B : 0xFFFFFFFF);
-            v.setPadding(0, px(4), 0, px(4));
-            v.setGravity(i == 0 ? Gravity.START : Gravity.END);
-            if (!header && i == 0) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            tr.addView(v);
-        }
-        return tr;
+        if (game == null) return;
+        if (r.gameOver && !demo) prefs.clearSave();
+        fresh = records.record(game, r, prefs.level());
     }
 
     /** The winning hand split into its sets/runs (or pairs), with null as the gap between them. */
@@ -538,25 +748,7 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     /** A page of its own; every change is kept at once. */
     private void showSettings() {
-        inSettings = true;
-        setBackHandler(true);
-        FrameLayout root = new FrameLayout(this);
         MenuArt.Backdrop back = new MenuArt.Backdrop(this, prefs.theme());
-        root.addView(back, match());
-
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(px(28), px(14), px(28), 0);
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView arrow = title("‹  Geri", 15, 0xFFFFFFFF);
-        arrow.setBackground(surface(0x33FFFFFF, 0x1FFFFFFF, 20, 0x40FFFFFF));
-        onTap(arrow, v -> showMenu());
-        head.addView(arrow, new LinearLayout.LayoutParams(px(96), px(40)));
-        TextView t = title("Ayarlar", 22, 0xFFFFFFFF);
-        t.setPadding(px(18), 0, 0, 0);
-        head.addView(t);
-        page.addView(head);
 
         LinearLayout cols = new LinearLayout(this);
         cols.setPadding(0, px(6), 0, px(20));
@@ -579,6 +771,22 @@ public final class MainActivity extends Activity implements GameView.Host {
             @Override public void afterTextChanged(Editable e) { prefs.name(e.toString()); }
         });
         you.addView(name);
+        you.addView(caption("Avatarın"));
+        Fx.Face[] faces = new Fx.Face[AvatarArt.COUNT];
+        for (int line = 0; line < 2; line++) {
+            LinearLayout row = new LinearLayout(this);
+            you.addView(row);
+            for (int i = line * faces.length / 2; i < (line + 1) * faces.length / 2; i++) {
+                final int k = i;
+                faces[i] = new Fx.Face(this, i);
+                faces[i].setSelected(i == prefs.avatar());
+                row.addView(faces[i], new LinearLayout.LayoutParams(0, px(62), 1));
+                onTap(faces[i], v -> {
+                    prefs.avatar(k);
+                    for (int j = 0; j < faces.length; j++) faces[j].setSelected(j == k);
+                });
+            }
+        }
         you.addView(caption("Rakiplerin seviyesi"));
         you.addView(segments(new String[]{"Kolay", "Orta", "Zor"}, prefs.level(), prefs::level));
 
@@ -594,8 +802,8 @@ public final class MainActivity extends Activity implements GameView.Host {
         play.addView(toggle("Okeyi kaptırana 101 ceza", "Yere koyduğu okeyi rakibi alan oyuncu yer · yeni oyunda geçerli", prefs.okeyPenalty(), prefs::okeyPenalty));
 
         LinearLayout look = section(b, "GÖRÜNÜM");
-        MenuArt.Preview preview = new MenuArt.Preview(this, prefs.theme(), prefs.bigTiles());
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(84));
+        MenuArt.Preview preview = new MenuArt.Preview(this, prefs.theme(), prefs.rack(), prefs.bigTiles());
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(104));
         plp.topMargin = px(10);
         look.addView(preview, plp);
         look.addView(caption("Masa rengi"));
@@ -604,6 +812,19 @@ public final class MainActivity extends Activity implements GameView.Host {
             preview.theme = i;
             preview.invalidate();
             back.theme(i);
+        }));
+        look.addView(caption("Istaka"));
+        look.addView(segments(Themes.RACKS, prefs.rack(), i -> {
+            prefs.rack(i);
+            preview.rack = i;
+            preview.invalidate();
+        }));
+        look.addView(caption("Taşlar (koyu taşta siyahlar açık gri görünür)"));
+        look.addView(segments(Themes.TILES, prefs.tiles(), i -> {
+            prefs.tiles(i);
+            TileArt.style = i;
+            preview.invalidate();
+            back.invalidate();
         }));
         look.addView(toggle("Büyük rakamlı taşlar", "Uzaktan daha kolay okunur", prefs.bigTiles(), on -> {
             prefs.bigTiles(on);
@@ -618,13 +839,35 @@ public final class MainActivity extends Activity implements GameView.Host {
         more.addView(toggle("Rakipler konuşsun", null, prefs.chatter(), prefs::chatter));
         more.addView(toggle("Otomatik güncelleme", "Yeni sürümü kendisi indirir ve kurar", prefs.autoUpdate(), prefs::autoUpdate));
 
+        openPage("Ayarlar", back, cols);
+    }
+
+    /** A page over the felt with a way back to the menu. */
+    private void openPage(String name, MenuArt.Backdrop back, View content) {
+        inSettings = true;
+        setBackHandler(true);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(back, match());
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(px(28), px(14), px(28), 0);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView arrow = title("‹  Geri", 15, 0xFFFFFFFF);
+        arrow.setBackground(surface(0x33FFFFFF, 0x1FFFFFFF, 20, 0x40FFFFFF));
+        onTap(arrow, v -> showMenu());
+        head.addView(arrow, new LinearLayout.LayoutParams(px(96), px(40)));
+        TextView t = title(name, 22, 0xFFFFFFFF);
+        t.setPadding(px(18), 0, 0, 0);
+        head.addView(t);
+        page.addView(head);
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
-        sv.addView(cols);
+        sv.addView(content);
         page.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         root.addView(page, match());
         root.setFocusableInTouchMode(true); // so the name field does not open the keyboard by itself
-        setContentView(root);
+        go(root);
         root.requestFocus();
     }
 
@@ -776,43 +1019,77 @@ public final class MainActivity extends Activity implements GameView.Host {
             + "• Oyundan çıkınca oyun kaydedilir; menüde Devam Et ile kaldığın yerden sürer.";
 
     private void showStats() {
-        int cp = prefs.stat("classic_played"), cw = prefs.stat("classic_won");
-        int yp = prefs.stat("yuzbir_played"), yw = prefs.stat("yuzbir_won");
-        int ep = prefs.stat("esli_played"), ew = prefs.stat("esli_won");
-        String s = "Klasik okey: " + cp + " oyun, " + cw + " birincilik" + pct(cw, cp) + "\n\n"
-                + "101 okey: " + yp + " oyun, " + yw + " birincilik" + pct(yw, yp) + "\n\n"
-                + "Eşli 101: " + ep + " oyun, " + ew + " galibiyet" + pct(ew, ep) + "\n\n"
-                + "Oynanan el: " + prefs.stat("hands") + ", bitirdiğin: " + prefs.stat("hands_won") + "\n"
-                + "Okey atarak: " + prefs.stat("okey_finish") + " · çiftten: " + prefs.stat("pairs_finish") + " · elden: " + prefs.stat("in_one") + "\n"
-                + "En yüksek açılış: " + (prefs.stat("best_open") == 0 ? "-" : prefs.stat("best_open")) + "\n"
-                + "Galibiyet serisi: " + prefs.stat("streak") + " (en uzun " + prefs.stat("best_streak") + ")";
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(px(22), px(8), px(22), px(8));
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextColor(0xE6FFFFFF);
-        t.setTextSize(15);
-        box.addView(t);
-        List<Records.Achievement> all = records.achievements();
-        int done = 0;
-        for (Records.Achievement a : all) if (a.done()) done++;
-        box.addView(caption("Başarımlar · " + done + "/" + all.size()));
-        for (Records.Achievement a : all) {
-            TextView v = new TextView(this);
-            v.setText((a.done() ? "🏆 " : "○ ") + a.title + " · " + a.detail
-                    + (a.done() || a.need == 1 ? "" : " (" + a.have + "/" + a.need + ")"));
-            v.setTextColor(a.done() ? 0xFFE8B04B : 0x99FFFFFF);
-            v.setTextSize(14);
-            v.setPadding(0, px(4), 0, px(4));
-            box.addView(v);
-        }
-        ScrollView sv = new ScrollView(this);
-        sv.addView(box);
-        showDialog(dialog().setTitle("İstatistik ve başarımlar").setView(sv).setPositiveButton("Tamam", null));
-    }
+        LinearLayout all = new LinearLayout(this);
+        all.setOrientation(LinearLayout.VERTICAL);
+        all.setPadding(0, 0, 0, px(20));
 
-    private static String pct(int a, int b) { return b == 0 ? "" : " (%" + Math.round(100.0 * a / b) + ")"; }
+        LinearLayout modes = new LinearLayout(this);
+        String[] key = {"classic", "yuzbir", "esli"}, name = {"Klasik Okey", "101 Okey", "Eşli 101"};
+        int[] color = {0xFFE8B04B, 0xFF5BC0BE, 0xFFB79CE8};
+        for (int i = 0; i < 3; i++) {
+            int played = records.get(key[i] + "_played"), won = records.get(key[i] + "_won");
+            LinearLayout c = section(column(modes), name[i].toUpperCase(new java.util.Locale("tr")));
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(new Fx.Ring(this, won, played, color[i]), new LinearLayout.LayoutParams(px(78), px(78)));
+            TextView t = label(played == 0 ? "Henüz oynamadın" : played + " oyun\n" + won + (i == 2 ? " galibiyet" : " birincilik"), 14, 0xE6FFFFFF);
+            t.setGravity(Gravity.START);
+            t.setLineSpacing(0, 1.2f);
+            t.setPadding(px(12), 0, 0, 0);
+            row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            c.addView(row, rowLp());
+        }
+        all.addView(modes);
+
+        LinearLayout nums = section(all, "ELLER");
+        String[][] cells = {
+                {"hands", "oynanan el"}, {"hands_won", "bitirdiğin el"}, {"okey_finish", "okey atarak"}, {"pairs_finish", "çiftten"},
+                {"in_one", "elden"}, {"best_open", "en yüksek açılış"}, {"streak", "galibiyet serisi"}, {"best_streak", "en uzun seri"}};
+        LinearLayout line = null;
+        for (int i = 0; i < cells.length; i++) {
+            if (i % 4 == 0) { line = new LinearLayout(this); nums.addView(line, rowLp()); }
+            LinearLayout c = new LinearLayout(this);
+            c.setOrientation(LinearLayout.VERTICAL);
+            c.setPadding(0, px(6), 0, px(4));
+            c.addView(title(Integer.toString(records.get(cells[i][0])), 24, 0xFFFFFFFF), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            c.addView(label(cells[i][1], 12, 0x99FFFFFF), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            line.addView(c, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        }
+
+        List<Records.Achievement> list = records.achievements();
+        int done = 0;
+        for (Records.Achievement a : list) if (a.done()) done++;
+        LinearLayout medals = section(all, "BAŞARIMLAR · " + done + "/" + list.size());
+        for (int i = 0; i < list.size(); i++) {
+            Records.Achievement a = list.get(i);
+            if (i % 3 == 0) { line = new LinearLayout(this); medals.addView(line, rowLp()); }
+            LinearLayout c = new LinearLayout(this);
+            c.setGravity(Gravity.CENTER_VERTICAL);
+            c.setPadding(0, px(5), px(12), px(5));
+            c.addView(new Fx.Badge(this, a.mark, a.done()), new LinearLayout.LayoutParams(px(50), px(54)));
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.setPadding(px(8), 0, 0, 0);
+            TextView n = title(a.title, 14, a.done() ? 0xFFF4C872 : 0xE6FFFFFF);
+            n.setGravity(Gravity.START);
+            texts.addView(n);
+            TextView about = label(a.detail, 12, 0x99FFFFFF);
+            about.setGravity(Gravity.START);
+            texts.addView(about);
+            if (!a.done() && a.need > 1) {
+                LinearLayout prog = new LinearLayout(this);
+                prog.setGravity(Gravity.CENTER_VERTICAL);
+                prog.addView(new Fx.Bar(this, a.have / (float) a.need, 0xFFE8B04B), new LinearLayout.LayoutParams(0, px(5), 1));
+                TextView k = label(a.have + "/" + a.need, 11, 0x99FFFFFF);
+                k.setPadding(px(8), 0, 0, 0);
+                prog.addView(k);
+                texts.addView(prog, rowLp());
+            }
+            c.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            line.addView(c, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        }
+        openPage("İstatistik ve başarımlar", new MenuArt.Backdrop(this, prefs.theme()), all);
+    }
 
     // ------------------------------------------------------------------ updates
 

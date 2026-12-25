@@ -8,7 +8,7 @@
 [![İndir](https://img.shields.io/badge/İndir-Okey.apk-E8B04B?style=for-the-badge&logo=android&logoColor=white)](https://raw.githubusercontent.com/ToprakEsen/Okey/main/apk/Okey.apk)
 [![Son sürüm](https://img.shields.io/github/v/release/ToprakEsen/Okey-releases?style=for-the-badge&label=s%C3%BCr%C3%BCm&color=11463F)](https://github.com/ToprakEsen/Okey-releases/releases/latest)
 ![Android 8+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)
-![Boyut](https://img.shields.io/badge/boyut-70%20KB-555?style=for-the-badge)
+![Boyut](https://img.shields.io/badge/boyut-110%20KB-555?style=for-the-badge)
 
 <img src="docs/menu.png" width="720" alt="Ana menü">
 
@@ -90,16 +90,21 @@
 | 🃏 **Yerdeki okeyi alma** | Okeyin yerine geçtiği taş sendeyse altın renkte parlar; o pere koy, okey senin olsun (botlar da yapar). İstersen ayarlardan okeyi kaptırana 101 ceza açılır |
 | ⚡ **Hızlı İşle** | Açtıktan sonra tek dokunuşla işlenebilen bütün taşları perlere ekler (okeyler elde kalır) |
 | 🤖 **Üç seviye rakip** | Kolay, Orta, Zor: botlar elini her hamlede baştan değerlendirir |
-| 💬 **Avatarlar ve tepkiler** | Her rakibin çizilmiş bir yüzü var; açınca, ceza yiyince, bitirince konuşur (kapatılabilir) |
-| 🎨 **Masa rengi ve büyük rakamlar** | Yeşil, lacivert, bordo, ahşap; istersen rakamları büyük taşlar |
+| 💬 **Avatarlar ve tepkiler** | Kendi yüzünü on avatardan seç; rakipler açınca, ceza yiyince, bitirince konuşur (kapatılabilir) |
+| ✨ **Canlı masa** | El başında taşlar karıştırılıp dağıtılır, sürüklenen taş eğilir, gelen okey parıldar, sırası gelenin avatarında halka döner |
+| 🎨 **Temalar** | Masa: yeşil, lacivert, bordo, ahşap · Istaka: ceviz, meşe, siyah · Taş: fildişi, beyaz, koyu; istersen büyük rakamlı |
 | ⏱️ **Hamle süresi** | İsteğe bağlı 15 / 30 / 60 sn; süre dolunca taş senin yerine çekilip atılır |
-| 📊 **Puan tablosu ve istatistik** | Her elin sonucu, kazanan el, bitiş türleri, en yüksek açılış, galibiyet serisi |
-| 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 12 başarım |
+| 📊 **El sonu ve istatistik** | Kazanan, sayarak artan puanlar, kazanınca konfeti; oyun türüne göre kazanma yüzdesi, en yüksek açılış, galibiyet serisi |
+| 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 12 madalya, ilerleme çubuklarıyla |
 | 🔔 **Ses ve titreşim** | Taş sesi uygulamanın içinde üretilir; ikisi de kapatılabilir |
 | 🔄 **Otomatik güncelleme** | Yeni sürümü kendisi indirir, doğrular ve kurar |
 
 <p align="center">
-  <img src="docs/puan-tablosu.png" width="720" alt="El sonu puan tablosu">
+  <img src="docs/puan-tablosu.png" width="49%" alt="El sonu kartı">
+  <img src="docs/basarimlar.png" width="49%" alt="Başarımlar">
+</p>
+<p align="center">
+  <img src="docs/koyu-tema.png" width="720" alt="Ahşap masa, meşe ıstaka, koyu taşlar">
 </p>
 
 ## Otomatik güncelleme
@@ -147,8 +152,10 @@ app/src/main/java/io/github/toprakesen/okey/
 ├── GameView.java    Masa: çizim, animasyon, sürükle-bırak
 ├── TileArt.java     Taş çizimi
 ├── MenuArt.java     Menü ve ayarlar çizimleri
-├── AvatarArt.java   Rakiplerin yüzleri
-├── Themes.java      Masa renkleri
+├── AvatarArt.java   Yüzler (rakipler ve seçilebilenler)
+├── Textures.java    Kumaş, ahşap damarı, ıstaka
+├── Fx.java          Konfeti, madalya, halka gibi küçük çizimler
+├── Themes.java      Masa, ıstaka ve taş renkleri
 ├── MainActivity.java  Menü, ayarlar, kurallar, el sonu ekranları
 ├── Updater.java     GitHub Releases'ten güncelleme
 └── Sounds.java      Sentezlenen taş sesi
@@ -167,7 +174,7 @@ Oyunlar arada kaydedilip yeniden açılır ve kayıttan açılan kopyayla sürd�
 Emülatörde hızlı deneme (botlar senin yerine de oynar):
 
 ```powershell
-adb shell am start -n io.github.toprakesen.okey/.MainActivity --es demo 101   # ya da classic, 101esli; 101el / 101esliel: sen açınca kontrol sana geçer
+adb shell am start -n io.github.toprakesen.okey/.MainActivity --es demo 101   # ya da classic, 101esli; 101el / 101esliel: sen açınca kontrol sana geçer; 101win, classicwin: kazanılmış oyunun sonu; stats: örnek istatistik
 ```
 
 ## Kurallar hakkında

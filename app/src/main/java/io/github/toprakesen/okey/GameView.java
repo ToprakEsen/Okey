@@ -2,11 +2,12 @@ package io.github.toprakesen.okey;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.RadialGradient;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -46,7 +47,6 @@ final class GameView extends View implements Game.Listener {
         /** Called at once when a hand ends, before the result is shown. */
         void onHandOver(Game.HandResult r);
         void confirm(String message, String yes, Runnable onYes);
-        void toast(String s);
     }
 
     private final Game g;
@@ -61,7 +61,7 @@ final class GameView extends View implements Game.Listener {
     private final float dp;
 
     // layout
-    private float W, H, tw, th, ptw, pth, margin, seatR, btnH;
+    private float W, H, tw, th, ptw, pth, margin, seatR, myR, btnH;
     private final RectF rack = new RectF();
     private final RectF[] slots = new RectF[Player.SLOTS];
     private final RectF stockRect = new RectF(), indRect = new RectF(), okeyRect = new RectF();
@@ -71,8 +71,9 @@ final class GameView extends View implements Game.Listener {
     private float statusY;
 
     // paints
-    private final Paint bg = new Paint(), vignette = new Paint(), wood = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint ledge = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint copy = new Paint(), text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** Cloth, wooden edge and rack, painted once per size. */
+    private Bitmap scene;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dash = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF tmp = new RectF(), tmp2 = new RectF();
@@ -200,8 +201,12 @@ final class GameView extends View implements Game.Listener {
         runBtn.set(rx - sbW / 2, sbTop, rx + sbW / 2, sbTop + sbH);
         pairBtn.set(runBtn.left, rack.bottom - sbH, runBtn.right, rack.bottom);
         setPile(0, rx, sbTop - pth * 0.36f - pth / 2);
-        setPile(3, side / 2, rack.centerY() - pth * 0.12f);
-        sideFill.setShader(new LinearGradient(0, 0, 0, sbH, 0xFFA8713C, 0xFF5F3A1A, Shader.TileMode.CLAMP));
+        setPile(3, side / 2, sbTop - pth * 0.36f - pth / 2);
+        // the human sits under the pile to take from, across from the sorting keys
+        myR = Math.min(seatR, (sbH * 2 + sbGap) / 4f);
+        seatX[0] = side / 2; seatY[0] = sbTop + myR * 1.15f;
+        int[] woodCol = Themes.rack(prefs.rack());
+        sideFill.setShader(new LinearGradient(0, 0, 0, sbH, woodCol[0], woodCol[2], Shader.TileMode.CLAMP));
         float by = rack.top - btnH - margin * 0.5f;
         goldFill.setShader(new LinearGradient(0, by, 0, by + btnH, 0xFFF8D486, 0xFFD6962E, Shader.TileMode.CLAMP));
         glassFill.setShader(new LinearGradient(0, by, 0, by + btnH, 0x4DFFFFFF, 0x1FFFFFFF, Shader.TileMode.CLAMP));
@@ -226,11 +231,11 @@ final class GameView extends View implements Game.Listener {
         float fw = ptw * 1.5f, fh = pth * 1.25f, fcy = (H * 0.25f + statusY) / 2;
         finishZone.set(W / 2 - fw / 2, fcy - fh / 2, W / 2 + fw / 2, fcy + fh / 2);
 
-        bg.setShader(new RadialGradient(W / 2, H * 0.42f, Math.max(W, H) * 0.75f,
-                Themes.felt(prefs.theme()), new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
-        wood.setShader(new LinearGradient(0, rack.top, 0, rack.bottom,
-                new int[]{0xFFA26B37, 0xFF7E4E26, 0xFF5D3819}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-        ledge.setColor(0xFF4A2C13);
+        scene = Bitmap.createBitmap(Math.max(1, w), Math.max(1, h), Bitmap.Config.ARGB_8888);
+        Canvas sc = new Canvas(scene);
+        Textures.table(sc, W, H, prefs.theme());
+        Textures.frame(sc, W, H, prefs.rack());
+        Textures.rack(sc, rack, th * 0.16f, prefs.rack(), th * 0.07f, slots[0].bottom - th * 0.02f, slots[Player.COLS].bottom - th * 0.02f);
     }
 
     private void setPile(int i, float cx, float cy) {
@@ -242,30 +247,137 @@ final class GameView extends View implements Game.Listener {
     @Override protected void onDraw(Canvas c) {
         long now = SystemClock.uptimeMillis();
         float pulse = (float) (0.5 + 0.5 * Math.sin(now / 260.0));
-        c.drawRect(0, 0, W, H, bg);
+        if (scene != null) c.drawBitmap(scene, 0, 0, copy);
 
         drawTopBar(c);
-        for (int s = 1; s < 4; s++) drawSeat(c, s, pulse);
+        for (int s = 0; s < 4; s++) drawSeat(c, s, now);
         drawStock(c, pulse);
         for (int p = 0; p < 4; p++) drawPile(c, p, pulse);
         if (!g.classic()) drawMelds(c);
         else drawFinishZone(c);
-        drawStatus(c);
+        drawStatus(c, now);
         layoutButtons();
         for (Btn b : buttons) drawButton(c, b);
         drawRack(c, pulse);
         art.moving = true; drawFlies(c, now); art.moving = false;
-        if (dragging && dragTile != null) {
-            tmp.set(curX - grabDX, curY - grabDY, curX - grabDX + tw * 1.06f, curY - grabDY + th * 1.06f);
-            if (src == Src.STOCK || (src == Src.RACK && prefs.okeyDown() && g.jokers.isWild(dragTile))) art.back(c, tmp, 1f);
-            else art.face(c, tmp, dragTile, g.jokers, g.jokers.isWild(dragTile), false, 1f);
-        }
+        if (now < shuffleEnd) drawShuffle(c, now);
+        if (dragging && dragTile != null) drawHeld(c, now);
+        drawSparks(c, now);
         for (int s = 1; s < 4; s++) drawBubble(c, s, now);
         drawBanner(c, now);
         // keep the turn pulse and animations moving
-        if (!flies.isEmpty()) postInvalidateOnAnimation();
-        else if (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY || now < bannerUntil
-                || now < Math.max(saysUntil[1], Math.max(saysUntil[2], saysUntil[3]))) postInvalidateDelayed(40);
+        if (!flies.isEmpty() || dragging || !sparks.isEmpty() || now < dealUntil || now < noteStart + 400) postInvalidateOnAnimation();
+        else if (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY || now < bannerUntil || now < noteUntil
+                || now < Math.max(saysUntil[1], Math.max(saysUntil[2], saysUntil[3]))) postInvalidateDelayed(33);
+    }
+
+    // ------------------------------------------------------------------ shuffling, the held tile, sparkles, notes
+
+    private long shuffleStart, shuffleEnd, dealUntil;
+    private static final long SHUFFLE = 1000, GATHER = 240;
+
+    private boolean dealing() { return SystemClock.uptimeMillis() < dealUntil; }
+
+    /** Closed tiles stirred on the table before a hand, then swept together into the pile. */
+    private void drawShuffle(Canvas c, long now) {
+        float t = (now - shuffleStart) / 1000f, in = Math.min(1f, t / 0.16f);
+        float gather = Math.max(0f, 1 - (shuffleEnd - now) / (float) GATHER);
+        gather = gather * gather * (3 - 2 * gather);
+        int n = 18;
+        art.moving = true;
+        for (int i = 0; i < n; i++) {
+            float ring = 0.3f + 0.7f * ((i * 7) % n) / n;
+            double ang = i * 2.39996 + t * (i % 2 == 0 ? 3.4 : -2.7) * (1.3 - ring * 0.5);
+            float x = W / 2 + (float) Math.cos(ang) * ring * H * 0.34f, y = H * 0.41f + (float) Math.sin(ang) * ring * H * 0.13f;
+            x += (stockRect.centerX() - x) * gather;
+            y += (stockRect.centerY() - y) * gather;
+            float turn = (i * 47 + t * (i % 3 == 0 ? 170 : -120)) % 360 * (1 - gather), w = ptw * (0.6f + 0.4f * in);
+            c.save();
+            c.rotate(turn, x, y);
+            tmp.set(x - w / 2, y - w * 0.68f, x + w / 2, y + w * 0.68f);
+            art.back(c, tmp, in);
+            c.restore();
+        }
+        art.moving = false;
+    }
+
+    private float tilt, tiltTo;
+    private long liftStart;
+
+    private float heldX() { return curX - grabDX + tw / 2; }
+    private float heldY() { return curY - grabDY + th / 2; }
+
+    /** The tile under the finger: a little larger, leaning into the movement, with a longer shadow. */
+    private void drawHeld(Canvas c, long now) {
+        tilt += (tiltTo - tilt) * 0.22f;
+        tiltTo *= 0.9f;
+        float lift = ease.getInterpolation(Math.min(1f, (now - liftStart) / 140f)), k = 1 + 0.1f * lift;
+        float x = heldX(), y = heldY(), w = tw * k, h = th * k;
+        c.save();
+        c.rotate(tilt, x, y - h * 0.3f);
+        fill.setColor(0x17000000);
+        for (int i = 1; i <= 4; i++) {
+            float g2 = tw * 0.035f * i, off = th * 0.12f * lift;
+            tmp.set(x - w / 2 + off * 0.5f - g2, y - h / 2 + off - g2, x + w / 2 + off * 0.5f + g2, y + h / 2 + off + g2);
+            c.drawRoundRect(tmp, tw * 0.18f + g2, tw * 0.18f + g2, fill);
+        }
+        tmp.set(x - w / 2, y - h / 2, x + w / 2, y + h / 2);
+        if (src == Src.STOCK || (src == Src.RACK && prefs.okeyDown() && g.jokers.isWild(dragTile))) art.back(c, tmp, 1f);
+        else art.face(c, tmp, dragTile, g.jokers, g.jokers.isWild(dragTile), false, 1f);
+        c.restore();
+    }
+
+    /** The tile that was let go settles in its slot. */
+    private void settle(Tile t) {
+        int s = g.players[0].slotOf(t);
+        if (s < 0) return;
+        dropFly(t);
+        fly(t, !(prefs.okeyDown() && g.jokers.isWild(t)), heldX(), heldY(), tw * 1.1f, slots[s].centerX(), slots[s].centerY(), slots[s].width(), 0, 150);
+    }
+
+    /** Golden sparks around an okey: x, y, direction, distance, size, start. */
+    private final List<float[]> sparks = new ArrayList<>();
+    private final Path sparkPath = new Path();
+    private long sparkBase;
+
+    private void burst(float x, float y, long delay) {
+        long now = SystemClock.uptimeMillis();
+        if (sparks.isEmpty()) sparkBase = now;
+        float at = now - sparkBase + delay;
+        for (int i = 0; i < 18; i++)
+            sparks.add(new float[]{x, y, (float) (i * Math.PI / 9 + rnd.nextFloat() * 0.3), tw * (0.8f + rnd.nextFloat() * 0.9f), tw * (0.1f + rnd.nextFloat() * 0.14f), at + rnd.nextInt(160)});
+        sparks.add(new float[]{x, y, 0, tw * 1.25f, 0, at}); // size 0: the ring
+        invalidate();
+    }
+
+    private void drawSparks(Canvas c, long now) {
+        for (int i = sparks.size() - 1; i >= 0; i--) {
+            float[] s = sparks.get(i);
+            float k = (now - sparkBase - s[5]) / 750f;
+            if (k < 0) continue;
+            if (k >= 1) { sparks.remove(i); continue; }
+            float e = ease.getInterpolation(k), d = s[3] * (0.45f + 0.55f * e);
+            if (s[4] == 0) {
+                stroke.setColor(TileArt.withAlpha(0xFFFFD877, 0.75f * (1 - k)));
+                stroke.setStrokeWidth(tw * 0.09f * (1 - k));
+                c.drawCircle(s[0], s[1], d, stroke);
+            } else {
+                fill.setColor(TileArt.withAlpha(i % 3 == 0 ? 0xFFFFFFFF : 0xFFFFD257, 1 - k * k));
+                Fx.sparkle(c, sparkPath, fill, s[0] + (float) Math.cos(s[2]) * d, s[1] + (float) Math.sin(s[2]) * d, s[4] * (float) Math.sin(Math.PI * (0.25 + 0.75 * k)));
+            }
+        }
+    }
+
+    private String note;
+    private long noteStart = -1000, noteUntil;
+
+    /** Tells the player why something did not work, in the place of the status line. */
+    void note(String s) {
+        note = s;
+        noteStart = SystemClock.uptimeMillis();
+        noteUntil = noteStart + 1600 + s.length() * 35L;
+        haptic();
+        invalidate();
     }
 
     private void drawTopBar(Canvas c) {
@@ -298,20 +410,33 @@ final class GameView extends View implements Game.Listener {
         if (w > width) text.setTextSize(max * width / w);
     }
 
-    private void drawSeat(Canvas c, int s, float pulse) {
+    private void drawSeat(Canvas c, int s, long now) {
         Player p = g.players[s];
+        float seatR = s == 0 ? myR : this.seatR;
         float x = seatX[s], y = seatY[s];
         boolean turn = g.turn == s && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY);
         int col = TileArt.seatColor(s);
-        if (turn) {
-            fill.setColor(TileArt.withAlpha(col, 0.25f + 0.25f * pulse));
-            c.drawCircle(x, y, seatR * (1.25f + 0.08f * pulse), fill);
+        if (turn && now >= dealUntil) {
+            // whose turn it is: a running arc; with a time limit the human's ring shows what is left
+            float rr = seatR * 1.14f;
+            tmp.set(x - rr, y - rr, x + rr, y + rr);
+            stroke.setStrokeWidth(seatR * 0.12f);
+            stroke.setColor(TileArt.withAlpha(col, 0.28f));
+            c.drawCircle(x, y, rr, stroke);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            if (s == 0 && timing()) {
+                stroke.setColor(turnLeft <= 5000 ? 0xFFFF6B55 : 0xFFFFE3A6);
+                c.drawArc(tmp, -90, 360f * Math.max(0f, turnLeft / (float) turnLimit), false, stroke);
+            } else {
+                float a = now % 1400 / 1400f * 360;
+                for (int i = 0; i < 4; i++) {
+                    stroke.setColor(TileArt.withAlpha(0xFFFFFFFF, 0.25f * (i + 1)));
+                    c.drawArc(tmp, a + i * 26, 27, false, stroke);
+                }
+            }
+            stroke.setStrokeCap(Paint.Cap.BUTT);
         }
-        fill.setColor(col);
-        c.drawCircle(x, y, seatR, fill);
-        fill.setColor(0x59000000);
-        c.drawCircle(x, y, seatR * 0.88f, fill);
-        avatars.draw(c, x, y, seatR * 0.88f, p.name, col);
+        avatars.portrait(c, x, y, seatR, p.name, s == 0 ? prefs.avatar() : -1, col);
         text.setTextAlign(Paint.Align.CENTER);
 
         // name, tile count, status under the avatar (above it for the top seat's right side)
@@ -320,6 +445,7 @@ final class GameView extends View implements Game.Listener {
         float ny = y + seatR * 1.62f;
         String name = g.partners && s == 2 ? p.name + " · eşin" : p.name;
         if (g.partners && s == 2) text.setColor(TileArt.GOLD);
+        if (s == 0) fitText(name, rack.left * 0.9f, seatR * 0.42f);
         if (s == 2) { text.setTextAlign(Paint.Align.LEFT); c.drawText(name, x + seatR * 1.35f, y - seatR * 0.05f, text); }
         else c.drawText(name, x, ny, text);
         String info = p.count() + " taş · " + (g.classic() ? p.total + " p" : p.total + " c");
@@ -344,30 +470,62 @@ final class GameView extends View implements Game.Listener {
     private void say(int seat, String... lines) {
         if (seat == 0 || !prefs.chatter()) return;
         says[seat] = lines[rnd.nextInt(lines.length)];
-        saysUntil[seat] = SystemClock.uptimeMillis() + 2600;
+        saysUntil[seat] = SystemClock.uptimeMillis() + SAY_MS;
     }
 
-    /** Next to the avatar: left of the right and top seats, right of the left seat. */
+    /** Beside the top avatar, above the side ones: there it never covers the melds. Long lines are broken in two. */
     private void drawBubble(Canvas c, int s, long now) {
         if (says[s] == null || now > saysUntil[s]) return;
-        float a = Math.min(1f, (saysUntil[s] - now) / 300f);
-        text.setTextSize(seatR * 0.46f);
+        float a = Math.min(1f, (saysUntil[s] - now) / 300f), grow = Math.min(1f, (now - saysUntil[s] + SAY_MS) / 180f);
+        float size = seatR * 0.46f, pad = seatR * 0.7f, max = s == 2 ? W : meldArea.left - margin * 1.2f;
+        text.setTextSize(size);
         text.setTextAlign(Paint.Align.CENTER);
-        float w = text.measureText(says[s]) + seatR * 0.8f, h = seatR * 0.95f, y = seatY[s];
-        float dir = s == 3 ? 1 : -1, near = seatX[s] + dir * seatR * 1.5f, far = near + dir * w;
+        String one = says[s], two = null;
+        if (text.measureText(one) + pad > max) {
+            int cut = -1;
+            for (int i = one.indexOf(' '); i >= 0; i = one.indexOf(' ', i + 1))
+                if (cut < 0 || Math.abs(i - one.length() / 2) < Math.abs(cut - one.length() / 2)) cut = i;
+            if (cut > 0) { two = one.substring(cut + 1); one = one.substring(0, cut); }
+        }
+        float tw2 = Math.max(text.measureText(one), two == null ? 0 : text.measureText(two));
+        if (tw2 + pad > max) { size *= (max - pad) / tw2; text.setTextSize(size); tw2 = max - pad; }
+        float w = tw2 + pad, h = size * (two == null ? 2.05f : 3.2f), tx, ty;
+        if (s == 2) {
+            tx = seatX[s] - seatR * 1.35f; ty = seatY[s];
+            tmp.set(tx - seatR * 0.22f - w, ty - h / 2, tx - seatR * 0.22f, ty + h / 2);
+        } else {
+            tx = seatX[s]; ty = seatY[s] - seatR * 1.32f;
+            float left = s == 3 ? margin * 0.6f : W - margin * 0.6f - w;
+            tmp.set(left, ty - seatR * 0.24f - h, left + w, ty - seatR * 0.24f);
+        }
+        c.save();
+        c.scale(0.6f + 0.4f * grow, 0.6f + 0.4f * grow, tx, ty);
         fill.setColor(TileArt.withAlpha(0xFFF7F1E3, a));
-        tmp.set(Math.min(near, far), y - h / 2, Math.max(near, far), y + h / 2);
-        c.drawRoundRect(tmp, h * 0.4f, h * 0.4f, fill);
-        c.drawCircle(near - dir * seatR * 0.1f, y + h * 0.22f, seatR * 0.14f, fill);
+        float rad = size * 0.85f, q = seatR * 0.18f;
+        sparkPath.reset();
+        sparkPath.addRoundRect(tmp, rad, rad, Path.Direction.CW);
+        if (s == 2) { sparkPath.moveTo(tmp.right - 1, ty - q); sparkPath.lineTo(tx, ty); sparkPath.lineTo(tmp.right - 1, ty + q); }
+        else { sparkPath.moveTo(tx + q, tmp.bottom - 1); sparkPath.lineTo(tx, ty); sparkPath.lineTo(tx - q, tmp.bottom - 1); }
+        sparkPath.close();
+        c.drawPath(sparkPath, fill);
         text.setColor(TileArt.withAlpha(0xFF22252A, a));
-        c.drawText(says[s], tmp.centerX(), y + seatR * 0.16f, text);
+        if (two == null) c.drawText(one, tmp.centerX(), tmp.centerY() + size * 0.35f, text);
+        else {
+            c.drawText(one, tmp.centerX(), tmp.centerY() - size * 0.22f, text);
+            c.drawText(two, tmp.centerX(), tmp.centerY() + size * 0.95f, text);
+        }
+        c.restore();
     }
+
+    private static final long SAY_MS = 2600;
 
     private boolean myDraw() { return g.turn == 0 && g.phase == Game.Phase.DRAW; }
     private boolean myPlay() { return g.turn == 0 && g.phase == Game.Phase.PLAY; }
 
     private void drawStock(Canvas c, float pulse) {
+        long now = SystemClock.uptimeMillis();
         int n = g.stock.size();
+        if (now < shuffleEnd) return; // still being stirred
         if (n > 0) {
             int layers = Math.min(3, n);
             for (int i = layers - 1; i >= 0; i--) {
@@ -375,7 +533,7 @@ final class GameView extends View implements Game.Listener {
                 tmp.offset(i * ptw * 0.05f, i * ptw * 0.05f);
                 art.back(c, tmp, 1f);
             }
-            if (myDraw()) glow(c, stockRect, pulse);
+            if (myDraw() && now >= dealUntil) glow(c, stockRect, pulse);
         } else {
             dash.setColor(0x44FFFFFF);
             dash.setStrokeWidth(dp * 1.5f);
@@ -384,7 +542,13 @@ final class GameView extends View implements Game.Listener {
         }
         label(c, n + " taş", stockRect.centerX(), stockRect.bottom + pth * 0.24f);
         if (g.indicator != null) {
-            art.face(c, indRect, g.indicator, g.jokers, false, false, 1f);
+            // the indicator is turned over once the tiles are on the pile
+            float k = Math.min(1f, (now - shuffleEnd) / 380f);
+            c.save();
+            c.scale(Math.max(0.04f, (float) Math.abs(Math.cos(Math.PI * k))), 1f, indRect.centerX(), indRect.centerY());
+            if (k < 0.5f) art.back(c, indRect, 1f); else art.face(c, indRect, g.indicator, g.jokers, false, false, 1f);
+            c.restore();
+            if (k < 1f) return;
             label(c, "Gösterge", indRect.centerX(), indRect.bottom + pth * 0.24f);
             art.faceOf(c, okeyRect, g.jokers.color, g.jokers.num, true, false, 1f);
             label(c, "Okey", okeyRect.centerX(), indRect.bottom + pth * 0.24f);
@@ -433,19 +597,19 @@ final class GameView extends View implements Game.Listener {
             art.face(c, r, top, g.jokers, g.jokers.isWild(top), false, 1f);
         }
         if (p == 3 && myDraw() && g.takeable(0) != null) glow(c, r, pulse);
-        if (p == 0 && myPlay()) {
+        if (p == 0 && myPlay() && !dealing()) {
             dash.setColor(TileArt.withAlpha(TileArt.GOLD, 0.6f));
             dash.setStrokeWidth(dp * 2f);
             dash.setPathEffect(new DashPathEffect(new float[]{dp * 6, dp * 4}, 0));
-            tmp.set(r.left - dp * 6, r.top - dp * 6, r.right + dp * 6, r.bottom + dp * 6);
+            tmp.set(r.left - dp * 4, r.top - dp * 4, r.right + dp * 4, r.bottom + dp * 4);
             c.drawRoundRect(tmp, ptw * 0.2f, ptw * 0.2f, dash);
         }
         String l = p == 0 ? "At" : p == 3 ? "Al" : null;
-        if (l != null) label(c, l, r.centerX(), r.bottom + pth * 0.26f);
+        if (l != null) label(c, l, r.centerX(), r.bottom + pth * 0.28f);
     }
 
     private void drawFinishZone(Canvas c) {
-        if (!myPlay()) return;
+        if (!myPlay() || dealing()) return;
         boolean hot = dragging && src == Src.RACK && finishZone.contains(curX, curY);
         dash.setColor(hot ? TileArt.GOLD : 0x55FFFFFF);
         dash.setStrokeWidth(dp * 2f);
@@ -575,7 +739,7 @@ final class GameView extends View implements Game.Listener {
                 art.face(c, rs.get(k), t, g.jokers, g.jokers.isWild(t), false, 1f);
             }
         }
-        if (g.table.isEmpty()) {
+        if (g.table.isEmpty() && !dealing()) {
             text.setTextAlign(Paint.Align.CENTER);
             text.setTextSize(pth * 0.17f);
             text.setColor(0x55FFFFFF);
@@ -625,9 +789,9 @@ final class GameView extends View implements Game.Listener {
         for (int i = 0; i < Player.SLOTS; i++) {
             Tile t = g.players[0].rack[i];
             Integer from = t == null ? null : slotSeen.get(t.id);
-            if (from == null || from == i || g.jokers.isWild(t)) continue;
+            if (from == null || from == i) continue;
             dropFly(t);
-            fly(t, true, slots[from].centerX(), slots[from].centerY(), slots[from].width(), slots[i].centerX(), slots[i].centerY(), slots[i].width(), 0, 240);
+            fly(t, !(prefs.okeyDown() && g.jokers.isWild(t)), slots[from].centerX(), slots[from].centerY(), slots[from].width(), slots[i].centerX(), slots[i].centerY(), slots[i].width(), 0, 240);
         }
     }
     private int meldAt(float x, float y) {
@@ -636,6 +800,8 @@ final class GameView extends View implements Game.Listener {
     }
 
     private String statusText() {
+        long now = SystemClock.uptimeMillis();
+        if (now < dealUntil) return "Taşlar dağıtılıyor…";
         if (g.phase == Game.Phase.HAND_OVER || g.phase == Game.Phase.GAME_OVER) return "El bitti";
         if (g.turn != 0) return g.players[g.turn].name + " oynuyor…";
         if (g.phase == Game.Phase.DRAW)
@@ -653,7 +819,27 @@ final class GameView extends View implements Game.Listener {
                 : "Yeşil taşlar işlenebilir: Hızlı İşle ya da pere sürükle · sonra bir taş at";
     }
 
-    private void drawStatus(Canvas c) {
+    private void drawStatus(Canvas c, long now) {
+        if (now < shuffleEnd) return; // the tiles are stirred right there
+        if (now < noteUntil) {
+            float a = Math.min(1f, (noteUntil - now) / 250f), t = (now - noteStart) / 1000f;
+            float shake = t < 0.36f ? (float) Math.sin(t * 52) * dp * 6 * (1 - t / 0.36f) : 0;
+            text.setTextAlign(Paint.Align.CENTER);
+            fitText(note, W * 0.84f, btnH * 0.38f);
+            float w = text.measureText(note) + btnH * 1.7f, h = btnH * 0.74f, x = W / 2 + shake;
+            tmp.set(x - w / 2, statusY - h / 2, x + w / 2, statusY + h / 2);
+            fill.setColor(TileArt.withAlpha(0xFFFFF3DC, a));
+            c.drawRoundRect(tmp, h / 2, h / 2, fill);
+            text.setColor(TileArt.withAlpha(0xFF2A1B08, a));
+            c.drawText(note, x + btnH * 0.3f, statusY + text.getTextSize() * 0.35f, text);
+            float r = h * 0.3f, ix = tmp.left + h * 0.52f;
+            fill.setColor(TileArt.withAlpha(0xFFD0514A, a));
+            c.drawCircle(ix, statusY, r, fill);
+            text.setTextSize(r * 1.5f);
+            text.setColor(TileArt.withAlpha(0xFFFFFFFF, a));
+            c.drawText("!", ix, statusY + r * 0.54f, text);
+            return;
+        }
         String s = statusText();
         if (timing()) s += " · " + (turnLeft + 999) / 1000 + " sn";
         text.setTextAlign(Paint.Align.CENTER);
@@ -668,11 +854,7 @@ final class GameView extends View implements Game.Listener {
 
     private void drawRack(Canvas c, float pulse) {
         float rad = th * 0.16f;
-        fill.setColor(0x55000000);
-        tmp.set(rack.left + dp * 2, rack.top + dp * 5, rack.right + dp * 2, rack.bottom + dp * 5);
-        c.drawRoundRect(tmp, rad, rad, fill);
-        c.drawRoundRect(rack, rad, rad, wood);
-        if (g.turn == 0 && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY)) {
+        if (g.turn == 0 && !dealing() && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY)) {
             stroke.setColor(TileArt.withAlpha(TileArt.GOLD, 0.35f + 0.4f * pulse));
             stroke.setStrokeWidth(dp * 2.5f);
             c.drawRoundRect(rack, rad, rad, stroke);
@@ -683,10 +865,6 @@ final class GameView extends View implements Game.Listener {
             fill.setColor(turnLeft <= 5000 ? 0xFFE5533D : TileArt.GOLD);
             tmp.set(x0, rack.top - dp * 2, x0 + full * k, rack.top + dp * 2);
             c.drawRoundRect(tmp, dp * 2, dp * 2, fill);
-        }
-        for (int row = 0; row < Player.ROWS; row++) {
-            RectF s0 = slots[row * Player.COLS];
-            c.drawRect(rack.left + tw * 0.12f, s0.bottom - th * 0.02f, rack.right - tw * 0.12f, s0.bottom + th * 0.05f, ledge);
         }
         Player me = g.players[0];
         int hoverSlot = dragging && (src != Src.NONE) ? slotAt(curX, curY) : -1;
@@ -725,7 +903,7 @@ final class GameView extends View implements Game.Listener {
             float e = ease.getInterpolation(k);
             float x = f.x0 + (f.x1 - f.x0) * e, y = f.y0 + (f.y1 - f.y0) * e, w = f.w0 + (f.w1 - f.w0) * e;
             tmp.set(x - w / 2, y - w * 0.68f, x + w / 2, y + w * 0.68f);
-            if (f.face) art.face(c, tmp, f.t, g.jokers, false, false, 1f);
+            if (f.face) art.face(c, tmp, f.t, g.jokers, g.jokers.isWild(f.t), false, 1f);
             else art.back(c, tmp, 1f);
         }
     }
@@ -759,7 +937,7 @@ final class GameView extends View implements Game.Listener {
     private void layoutButtons() {
         buttons.clear();
         boolean live = g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY;
-        if (!live) return;
+        if (!live || dealing()) return;
         Player me = g.players[0];
         if (hasOkey()) buttons.add(new Btn("Okeyi Çevir", false, this::flipOkey));
         if (myDraw() || myPlay()) buttons.add(new Btn("İpucu", false, this::hint));
@@ -827,7 +1005,7 @@ final class GameView extends View implements Game.Listener {
             x += w + gap;
         }
         text.setTextAlign(Paint.Align.CENTER);
-        text.setColor(0xFFFFF3DC);
+        text.setColor(prefs.rack() == 1 ? 0xFF33200A : 0xFFFFF3DC); // dark on the light oak
         fitText(b.label, r.width() * 0.88f, r.height() * 0.29f);
         c.drawText(b.label, r.centerX(), r.bottom - r.height() * 0.12f + push, text);
     }
@@ -886,7 +1064,7 @@ final class GameView extends View implements Game.Listener {
     // ------------------------------------------------------------------ actions
 
     private void act(String err) {
-        if (err != null) host.toast(err);
+        if (err != null) note(err);
         else { sounds.clack(); selected.clear(); }
         refresh();
     }
@@ -942,7 +1120,7 @@ final class GameView extends View implements Game.Listener {
     private void openRuns() {
         List<List<Tile>> o = g.bestOpening(0);
         if (o == null) {
-            host.toast(g.mustUse != null
+            note(g.mustUse != null
                     ? "Aldığın taşla birlikte 101'e ulaşan bir açılış yok. Geri bırakabilirsin."
                     : "Açmak için perlerin toplamı en az " + g.pointsBar(0) + " olmalı (şu an " + Math.max(openValue, 0) + ").");
             return;
@@ -955,7 +1133,7 @@ final class GameView extends View implements Game.Listener {
 
     private void openPairs() {
         List<List<Tile>> o = g.bestPairs(0);
-        if (o == null) { host.toast("Çiftten açmak için en az " + g.pairsBar(0) + " çift gerekli (" + Solver.pairCount(g.players[0].hand(), g.jokers) + " var)."); return; }
+        if (o == null) { note("Çiftten açmak için en az " + g.pairsBar(0) + " çift gerekli (" + Solver.pairCount(g.players[0].hand(), g.jokers) + " var)."); return; }
         final List<List<Tile>> fo = o;
         host.confirm(o.size() + " çiftle açılacak. Çiftten açanın cezaları iki kat yazılır ve sonra yalnız çift koyabilir. Açılsın mı?",
                 "Çift Aç", () -> act(g.openPairs(0, fo)));
@@ -965,8 +1143,8 @@ final class GameView extends View implements Game.Listener {
         int[] pen = new int[4];
         for (int q = 0; q < 4; q++) pen[q] = g.players[q].handPenalty;
         int had = okeys(), n = g.quickAdd(0);
-        if (n < 0) { host.toast("Şu an işleyemezsin."); return; }
-        if (n == 0) { host.toast("İşlenecek taş yok."); return; }
+        if (n < 0) { note("Şu an işleyemezsin."); return; }
+        if (n == 0) { note("İşlenecek taş yok."); return; }
         String s = n + " taş işlendi" + (okeys() > had ? ", okeyi aldın!" : "");
         for (int q = 1; q < 4; q++) if (g.players[q].handPenalty > pen[q]) s += " " + g.players[q].name + ": +" + (g.players[q].handPenalty - pen[q]) + " ceza";
         showBanner(s, 0xFF2E7D6A);
@@ -1018,7 +1196,7 @@ final class GameView extends View implements Game.Listener {
     private void layMelds() {
         if (selected.size() >= 2) { act(g.layMeld(0, new ArrayList<>(selected))); return; }
         List<List<Tile>> more = g.moreMelds(0);
-        if (more.isEmpty()) { host.toast(g.players[0].pairsOpened ? "Elinde koyabileceğin çift yok." : "Elinde açılacak per yok. Taşları seçip ya da perlere sürükleyerek işleyebilirsin."); return; }
+        if (more.isEmpty()) { note(g.players[0].pairsOpened ? "Elinde koyabileceğin çift yok." : "Elinde açılacak per yok. Taşları seçip ya da perlere sürükleyerek işleyebilirsin."); return; }
         String err = null;
         for (List<Tile> m : more) { String e = g.layMeld(0, m); if (e != null) err = e; }
         act(err);
@@ -1032,7 +1210,7 @@ final class GameView extends View implements Game.Listener {
 
     private void doDiscard(Tile t) {
         String e = g.discard(0, t);
-        if (e != null) { host.toast(e); refresh(); return; }
+        if (e != null) { note(e); refresh(); return; }
         selected.clear();
         refresh();
     }
@@ -1056,7 +1234,7 @@ final class GameView extends View implements Game.Listener {
         invalidate();
     }
 
-    private boolean timing() { return turnLimit > 0 && !autoplay && (myDraw() || myPlay()); }
+    private boolean timing() { return turnLimit > 0 && !autoplay && !dealing() && (myDraw() || myPlay()); }
 
     private final Runnable clock = new Runnable() {
         @Override public void run() {
@@ -1110,7 +1288,7 @@ final class GameView extends View implements Game.Listener {
     private void pump() {
         handler.removeCallbacks(botStep);
         if ((g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY) && (g.turn != 0 || autoplay))
-            handler.postDelayed(botStep, autoplay ? 120 : g.phase == Game.Phase.DRAW ? 600 : 750);
+            handler.postDelayed(botStep, Math.max(0, dealUntil - SystemClock.uptimeMillis()) + (autoplay ? 120 : g.phase == Game.Phase.DRAW ? 600 : 750));
     }
 
     /** Test mode (adb: am start ... --es demo classic|101): a bot plays seat 0 too, quickly. */
@@ -1138,6 +1316,7 @@ final class GameView extends View implements Game.Listener {
     }
 
     private boolean autoplay, handOverWhenOpened;
+    private static final java.util.Locale TR = new java.util.Locale("tr");
 
     // ------------------------------------------------------------------ game events → animation
 
@@ -1149,13 +1328,27 @@ final class GameView extends View implements Game.Listener {
                 hidden.clear();
                 tableSeen.clear();
                 slotSeen.clear();
-                long t0 = SystemClock.uptimeMillis();
+                sparks.clear();
+                shuffleStart = SystemClock.uptimeMillis();
+                shuffleEnd = autoplay ? shuffleStart : shuffleStart + SHUFFLE;
+                if (!autoplay) for (int d = 80; d < SHUFFLE; d += 170) handler.postDelayed(sounds::clack, d);
+                long t0 = shuffleEnd + 60;
                 int k = 0;
                 for (int i = 0; i < Player.SLOTS; i++) {
                     Tile t = g.players[0].rack[i];
                     if (t == null) continue;
                     fly(t, true, stockRect.centerX(), stockRect.centerY(), ptw, slots[i].centerX(), slots[i].centerY(), tw, t0 + k * 28L, 320);
+                    // everybody gets tiles in turn
+                    for (int p = 1; p < 4 && k < 14; p++) {
+                        Tile o = g.players[p].hand().get(k);
+                        fly(o, false, stockRect.centerX(), stockRect.centerY(), ptw, seatX[p], seatY[p], ptw * 0.5f, t0 + k * 28L + p * 7L, 300);
+                    }
                     k++;
+                }
+                dealUntil = autoplay ? shuffleStart : t0 + k * 28L + 320;
+                for (int i = 0; i < Player.SLOTS && !autoplay; i++) {
+                    Tile t = g.players[0].rack[i];
+                    if (t != null && g.jokers.isWild(t)) burst(slots[i].centerX(), slots[i].centerY(), dealUntil - shuffleStart);
                 }
                 break;
             }
@@ -1164,9 +1357,11 @@ final class GameView extends View implements Game.Listener {
                 boolean stock = e.type == Game.EvType.DRAW_STOCK;
                 RectF from = stock ? stockRect : piles[Game.prev(e.player)];
                 if (e.player == 0) {
-                    if (!suppressFly) {
-                        int s = g.players[0].slotOf(e.tile);
-                        if (s >= 0) fly(e.tile, true, from.centerX(), from.centerY(), ptw, slots[s].centerX(), slots[s].centerY(), tw, 0, 300);
+                    int s = g.players[0].slotOf(e.tile);
+                    if (s >= 0) {
+                        if (suppressFly) settle(e.tile);
+                        else fly(e.tile, true, from.centerX(), from.centerY(), ptw, slots[s].centerX(), slots[s].centerY(), tw, 0, 300);
+                        if (g.jokers.isWild(e.tile)) burst(slots[s].centerX(), slots[s].centerY(), suppressFly ? 120 : 260);
                     }
                 } else fly(e.tile, !stock, from.centerX(), from.centerY(), ptw, seatX[e.player], seatY[e.player], ptw * 0.6f, 0, 380);
                 sounds.clack();
@@ -1175,7 +1370,11 @@ final class GameView extends View implements Game.Listener {
             case DISCARD: {
                 RectF to = piles[e.player];
                 if (e.player != 0) fly(e.tile, true, seatX[e.player], seatY[e.player], ptw * 0.6f, to.centerX(), to.centerY(), ptw, 0, 380);
-                else if (!suppressFly) fly(e.tile, true, rack.centerX(), rack.top, tw, to.centerX(), to.centerY(), ptw, 0, 260);
+                else if (suppressFly) fly(e.tile, true, heldX(), heldY(), tw * 1.1f, to.centerX(), to.centerY(), ptw, 0, 150);
+                else {
+                    Integer s = slotSeen.get(e.tile.id);
+                    fly(e.tile, true, s == null ? rack.centerX() : slots[s].centerX(), s == null ? rack.top : slots[s].centerY(), tw, to.centerX(), to.centerY(), ptw, 0, 260);
+                }
                 sounds.clack();
                 break;
             }
@@ -1197,10 +1396,12 @@ final class GameView extends View implements Game.Listener {
                 if (e.player == 0) {
                     int s = g.players[0].slotOf(e.tile);
                     if (s >= 0) fly(e.tile, true, from.centerX(), from.centerY(), from.width(), slots[s].centerX(), slots[s].centerY(), tw, 0, 450);
+                    if (s >= 0) burst(slots[s].centerX(), slots[s].centerY(), 400);
                     showBanner("Yerdeki okeyi aldın!", 0xFFB07F22);
                     say(g.partners ? 2 : 1 + rnd.nextInt(3), g.partners ? "Süpersin ortak!" : "Okeyi kaptın!");
                 } else {
                     fly(e.tile, true, from.centerX(), from.centerY(), from.width(), seatX[e.player], seatY[e.player], ptw * 0.6f, 0, 550);
+                    burst(seatX[e.player], seatY[e.player], 480);
                     showBanner(e.text, 0xFF2E5F7D);
                     say(e.player, "Okey benim!", "Bunu alayım");
                 }
@@ -1228,8 +1429,8 @@ final class GameView extends View implements Game.Listener {
             case PENALTY:
                 showBanner(e.text, 0xFFB23A3A);
                 if (e.player != 0) say(e.player, "Eyvah!", "Hay aksi!");
-                else if (e.text.contains("okeyini kaptırdı")) break; // the taker already speaks
-                else if (e.text.contains("okey")) say(g.partners ? 2 : 1, g.partners ? "Ortak, okey attın!" : "Okey attın ha!");
+                else if (e.text.toLowerCase(TR).contains("okeyini kaptırdı")) break; // the taker already speaks
+                else if (e.text.toLowerCase(TR).contains("okey")) say(g.partners ? 2 : 1, g.partners ? "Ortak, okey attın!" : "Okey attın ha!");
                 else say(g.partners ? 2 : 1, g.partners ? "Ortak, o işlekti!" : "O taş işlekti!");
                 break;
             case HAND_END: {
@@ -1289,7 +1490,7 @@ final class GameView extends View implements Game.Listener {
                 pressed = null;
                 for (Btn b : buttons) if (b.r.contains(x, y)) { pressed = b; invalidate(); return true; }
                 if (menuBtn.contains(x, y) || scoreBtn.contains(x, y)) return true;
-                if (g.phase != Game.Phase.DRAW && g.phase != Game.Phase.PLAY) return true;
+                if (g.phase != Game.Phase.DRAW && g.phase != Game.Phase.PLAY || dealing()) return true;
                 Player me = g.players[0];
                 for (int i = Player.SLOTS - 1; i >= 0; i--) {
                     Tile t = me.rack[i];
@@ -1310,9 +1511,12 @@ final class GameView extends View implements Game.Listener {
                 return true;
             }
             case MotionEvent.ACTION_MOVE: {
+                tiltTo = Math.max(-14f, Math.min(14f, tiltTo + (x - curX) / dp * 0.7f));
                 curX = x; curY = y;
                 if (src != Src.NONE && !dragging && Math.hypot(x - downX, y - downY) > dp * 8) {
                     dragging = true;
+                    tilt = tiltTo = 0;
+                    liftStart = SystemClock.uptimeMillis();
                     haptic();
                 }
                 if (dragging) invalidate();
@@ -1401,7 +1605,7 @@ final class GameView extends View implements Game.Listener {
                 if (myPlay() && padded(piles[0], x, y)) {
                     selected.remove(t);
                     String pen = g.discardPenalty(0, t);
-                    if (pen != null) { host.confirm(pen + " Yine de atılsın mı?", "At", () -> doDiscard(t)); return; }
+                    if (pen != null) { settle(t); host.confirm(pen + " Yine de atılsın mı?", "At", () -> doDiscard(t)); return; }
                     suppressFly = true;
                     doDiscard(t);
                     suppressFly = false;
@@ -1410,19 +1614,29 @@ final class GameView extends View implements Game.Listener {
                 }
                 if (g.classic() && myPlay() && finishZone.contains(x, y)) {
                     suppressFly = true;
-                    act(g.finishClassic(0, t));
+                    String e = g.finishClassic(0, t);
+                    if (e != null) settle(t);
+                    act(e);
                     suppressFly = false;
                     return;
                 }
                 if (!g.classic() && myPlay()) {
                     int m = meldAt(x, y);
-                    if (m >= 0) { haptic(); act(g.addToMeld(0, t, m)); return; }
+                    if (m >= 0) {
+                        haptic();
+                        String e = g.addToMeld(0, t, m);
+                        if (e != null) settle(t);
+                        act(e);
+                        return;
+                    }
                 }
                 if (slot >= 0) {
                     me.move(dragSlot, slot);
+                    slideRack();
                     haptic();
                     sounds.clack();
                 }
+                settle(t);
                 return;
             }
             default:

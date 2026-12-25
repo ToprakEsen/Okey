@@ -28,6 +28,13 @@ final class TileArt {
     static final int GOLD = 0xFFE8B04B;
     private static final int GREEN = 0xFF1F7A45;
 
+    /** Index into Themes.TILES, for every tile in the app. */
+    static int style;
+    /** Per style: paint of the numbers (black is light grey on dark tiles), three shades of the face, three of the side. */
+    private static final int[][] INKS = {INK, {0xFFC9211E, 0xFFE08600, 0xFF1759B8, 0xFF1D1F23}, {0xFFFF6F61, 0xFFFFC043, 0xFF6DB3FF, 0xFFE6E8EA}};
+    private static final int[][] FACE = {{0xFFFFFDF5, 0xFFF8F0DC, 0xFFEBDDBD}, {0xFFFFFFFF, 0xFFF7F9FB, 0xFFE3E8ED}, {0xFF4C545E, 0xFF3B424B, 0xFF2C323A}};
+    private static final int[][] SIDE = {{0xFFE9DCBC, 0xFFCDB98C, 0xFF9A8354}, {0xFFDDE3E9, 0xFFB9C2CB, 0xFF87929D}, {0xFF2C323A, 0xFF1F242A, 0xFF12151A}};
+
     /** Larger numbers without the dot, easier to read. */
     boolean big;
     /** For tiles in flight, whose size changes every frame: reuse a few sizes instead of painting each. */
@@ -94,10 +101,10 @@ final class TileArt {
         if (moving) w = (w + 39) / 40 * 40;
         int h = Math.round(w * r.height() / r.width());
         boolean large = big && !label.isEmpty() && Character.isDigit(label.charAt(0));
-        String key = label + '/' + color + '/' + large + '/' + w + 'x' + h;
+        String key = label + '/' + color + '/' + style + '/' + large + '/' + w + 'x' + h;
         Bitmap b = CACHE.get(key);
         if (b == null) {
-            b = paint(w, h, label, color, large);
+            b = paint(w, h, label, color, large, style >= 0 && style < FACE.length ? style : 0);
             CACHE.put(key, b);
         }
         float pad = r.width() * PAD;
@@ -106,7 +113,9 @@ final class TileArt {
         c.drawBitmap(b, null, r2, copy);
     }
 
-    private static Bitmap paint(int w, int h, String label, int color, boolean large) {
+    private static Bitmap paint(int w, int h, String label, int color, boolean large, int style) {
+        boolean dark = style == 2;
+        int[] ink = INKS[style];
         float pad = w * PAD, depth = depth(h), rad = w * 0.15f;
         Bitmap b = Bitmap.createBitmap(Math.round(w + pad * 2), Math.round(h + pad * 2), Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
@@ -123,14 +132,14 @@ final class TileArt {
         p.setColor(0xFF000000); // opaque again: the gradients below take their alpha from it
 
         // the block: its lower side shows how thick it is
-        p.setShader(new LinearGradient(0, h - depth * 2.2f, 0, h, new int[]{0xFFE9DCBC, 0xFFCDB98C, 0xFF9A8354}, new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0, h - depth * 2.2f, 0, h, SIDE[style], new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
         r.set(0, 0, w, h);
         c.drawRoundRect(r, rad, rad, p);
 
         // the face, lit from the upper left
         float fh = h - depth;
         RectF face = new RectF(0, 0, w, fh);
-        p.setShader(new LinearGradient(0, 0, w * 0.7f, fh, new int[]{0xFFFFFDF5, 0xFFF8F0DC, 0xFFEBDDBD}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0, 0, w * 0.7f, fh, FACE[style], new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(face, rad, rad, p);
 
         // slightly hollow middle, then a shine over the top
@@ -140,7 +149,7 @@ final class TileArt {
         c.clipPath(clip);
         p.setShader(new RadialGradient(w * 0.5f, fh * 0.52f, fh * 0.62f, new int[]{0x14A08040, 0x0AA08040, 0x00A08040}, new float[]{0f, 0.7f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(face, p);
-        p.setShader(new LinearGradient(0, 0, 0, fh * 0.42f, 0x73FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0, 0, 0, fh * 0.42f, dark ? 0x26FFFFFF : 0x73FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
         r.set(-w * 0.35f, -fh * 0.42f, w * 1.15f, fh * 0.4f);
         c.drawOval(r, p);
         c.restore();
@@ -149,15 +158,16 @@ final class TileArt {
         float bw = Math.max(1f, w * 0.032f);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(bw);
-        p.setShader(new LinearGradient(0, 0, w, fh, new int[]{0xF2FFFFFF, 0x33FFFFFF, 0x59806438}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0, 0, w, fh, dark ? new int[]{0x59FFFFFF, 0x14FFFFFF, 0x80000000} : style == 1 ? new int[]{0xF2FFFFFF, 0x33FFFFFF, 0x59607080} : new int[]{0xF2FFFFFF, 0x33FFFFFF, 0x59806438}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
         r.set(bw / 2, bw / 2, w - bw / 2, fh - bw / 2);
         c.drawRoundRect(r, rad - bw / 2, rad - bw / 2, p);
 
         if (label.equals("*")) {
             // false joker: a star in a ring
             float cx = w / 2f, cy = fh * 0.48f, sr = w * 0.35f;
-            engrave(c, ringPath(cx, cy, sr, sr * 0.88f), GREEN, w);
-            engrave(c, star(cx, cy, sr * 0.72f), GREEN, w);
+            int green = dark ? 0xFF63D592 : GREEN;
+            engrave(c, ringPath(cx, cy, sr, sr * 0.88f), green, w, dark);
+            engrave(c, star(cx, cy, sr * 0.72f), green, w, dark);
         } else if (!label.isEmpty()) {
             Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
             t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
@@ -174,19 +184,19 @@ final class TileArt {
             m.postScale(kx, k);
             m.postTranslate(w / 2f, cy);
             g.transform(m);
-            engrave(c, g, INK[color], w);
+            engrave(c, g, ink[color], w, dark);
             if (!large) {
                 float my = fh * 0.79f;
                 Path mark = new Path();
                 mark.addCircle(w / 2f, my, w * 0.115f, Path.Direction.CW);
-                engrave(c, mark, INK[color], w);
+                engrave(c, mark, ink[color], w, dark);
             }
         }
         return b;
     }
 
     /** A groove filled with paint: light catches its lower lip, its upper wall throws a shadow on the ink. */
-    private static void engrave(Canvas c, Path shape, int ink, float w) {
+    private static void engrave(Canvas c, Path shape, int ink, float w, boolean dark) {
         float off = Math.max(0.7f, w * 0.014f);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setStyle(Paint.Style.FILL_AND_STROKE);
@@ -194,7 +204,7 @@ final class TileArt {
         p.setStrokeWidth(w * 0.012f);
         Path moved = new Path();
         shape.offset(off * 0.8f, off * 1.1f, moved);
-        p.setColor(0xE6FFFFFF);
+        p.setColor(dark ? 0x33FFFFFF : 0xE6FFFFFF);
         c.drawPath(moved, p);
         int layer = c.saveLayer(null, null);
         p.setColor(Color.rgb(Color.red(ink) * 45 / 100, Color.green(ink) * 45 / 100, Color.blue(ink) * 45 / 100));
