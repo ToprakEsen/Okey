@@ -90,7 +90,10 @@ public class EngineTest {
         assertEquals(2, g.quickAdd(0)); // the first completes the four, the second takes the okey
         assertEquals(2, g.players[0].count());
         assertEquals(4, g.table.get(0).tiles.size());
-        for (Tile t : g.table.get(0).tiles) assertFalse(j.isWild(t));
+        for (int i = 0; i < 4; i++) { // colours in order
+            assertFalse(j.isWild(g.table.get(0).tiles.get(i)));
+            assertEquals(i, g.table.get(0).tiles.get(i).color);
+        }
         assertTrue(g.players[0].hand().stream().anyMatch(j::isWild));
     }
 

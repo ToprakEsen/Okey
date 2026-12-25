@@ -109,6 +109,8 @@ final class GameView extends View implements Game.Listener {
     // animation
     private static final class Fly {
         Tile t; boolean face; float x0, y0, w0, x1, y1, w1; long start, dur;
+        /** toTable: the place on the table may still move while it flies. wait: visible before it starts. */
+        boolean toTable, wait;
     }
     private final List<Fly> flies = new ArrayList<>();
     private final Set<Integer> hidden = new HashSet<>();
@@ -148,6 +150,7 @@ final class GameView extends View implements Game.Listener {
         stroke.setStyle(Paint.Style.STROKE);
         dash.setStyle(Paint.Style.STROKE);
         g.setListener(this);
+        seeTable();
         setHapticFeedbackEnabled(true);
     }
 
@@ -190,15 +193,14 @@ final class GameView extends View implements Game.Listener {
         seatR = H * 0.052f;
         btnH = H * 0.078f;
 
-        // beside the rack: a pile and under it, where the thumbs are, a sorting button
-        float sbH = Math.min(rackH * 0.32f, H * 0.12f), sbW = Math.min(side - margin, H * 0.19f), sbTop = rack.bottom - sbH;
-        runBtn.set(side / 2 - sbW / 2, sbTop, side / 2 + sbW / 2, rack.bottom);
-        float rx = (rack.right + W) / 2;
-        pairBtn.set(rx - sbW / 2, sbTop, rx + sbW / 2, rack.bottom);
-        float pileY = sbTop - pth * 0.42f - pth / 2;
-        setPile(0, rx, pileY);
-        setPile(3, side / 2, pileY);
-        sideFill.setShader(new LinearGradient(0, sbTop, 0, rack.bottom, 0xFFA8713C, 0xFF5F3A1A, Shader.TileMode.CLAMP));
+        // left of the rack: the pile to take from, under it both sorting keys; right: the pile to discard on
+        float sbH = Math.min(rackH * 0.27f, H * 0.1f), sbW = Math.min(side - margin, H * 0.19f), sbGap = sbH * 0.1f;
+        float sbTop = rack.bottom - sbH * 2 - sbGap;
+        runBtn.set(side / 2 - sbW / 2, sbTop, side / 2 + sbW / 2, sbTop + sbH);
+        pairBtn.set(runBtn.left, rack.bottom - sbH, runBtn.right, rack.bottom);
+        setPile(0, (rack.right + W) / 2, rack.centerY() - pth * 0.12f);
+        setPile(3, side / 2, sbTop - pth * 0.36f - pth / 2);
+        sideFill.setShader(new LinearGradient(0, 0, 0, sbH, 0xFFA8713C, 0xFF5F3A1A, Shader.TileMode.CLAMP));
         float by = rack.top - btnH - margin * 0.5f;
         goldFill.setShader(new LinearGradient(0, by, 0, by + btnH, 0xFFF8D486, 0xFFD6962E, Shader.TileMode.CLAMP));
         glassFill.setShader(new LinearGradient(0, by, 0, by + btnH, 0x4DFFFFFF, 0x1FFFFFFF, Shader.TileMode.CLAMP));
@@ -454,44 +456,118 @@ final class GameView extends View implements Game.Listener {
         c.drawText("Bitir", finishZone.centerX(), finishZone.centerY() + pth * 0.06f, text);
     }
 
+    /** Melds of one player next to each other on one row. */
+    private static final class Panel {
+        final int owner; final List<Integer> melds = new ArrayList<>(); final RectF r = new RectF(); float w;
+        Panel(int owner) { this.owner = owner; }
+    }
+    private final List<Panel> panels = new ArrayList<>();
+    /** Where each tile on the table is drawn (tile id). */
+    private final java.util.Map<Integer, RectF> tableRects = new java.util.HashMap<>();
+
+    /** Melds grouped by player, runs before sets before pairs, as large as they fit; every player on an own row if possible. */
     private void layoutMelds() {
         meldBoxes.clear();
         meldTiles.clear();
+        panels.clear();
+        tableRects.clear();
         if (g.table.isEmpty()) return;
-        float mw = tw * 0.56f;
-        for (int attempt = 0; attempt < 12; attempt++) {
-            if (tryLayoutMelds(mw)) return;
-            mw *= 0.9f;
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < g.table.size(); i++) {
+            order.add(i);
+            meldBoxes.add(new RectF());
+            meldTiles.add(new ArrayList<>());
         }
-        tryLayoutMelds(mw);
+        order.sort((a, b) -> {
+            Meld x = g.table.get(a), y = g.table.get(b);
+            if (x.owner != y.owner) return x.owner - y.owner;
+            int kx = x.kind == Meld.RUN ? 0 : x.kind == Meld.SET ? 1 : 2, ky = y.kind == Meld.RUN ? 0 : y.kind == Meld.SET ? 1 : 2;
+            if (kx != ky) return kx - ky;
+            if (kx == 0) return x.color != y.color ? x.color - y.color : x.start - y.start;
+            return x.num != y.num ? x.num - y.num : x.color - y.color;
+        });
+        float mw = tw * 0.66f;
+        for (int attempt = 0; attempt < 18; attempt++) {
+            if (tryLayoutMelds(order, mw, true, false) || tryLayoutMelds(order, mw, false, false)) return;
+            mw *= 0.94f;
+        }
+        tryLayoutMelds(order, mw, false, true);
     }
 
-    private boolean tryLayoutMelds(float mw) {
-        meldBoxes.clear();
-        meldTiles.clear();
-        float mh = mw * 1.36f, gap = mw * 0.55f, rowGap = mh * 0.28f;
-        float x = meldArea.left, y = meldArea.top;
-        for (Meld m : g.table) {
+    private boolean tryLayoutMelds(List<Integer> order, float mw, boolean ownRows, boolean force) {
+        float mh = mw * 1.36f, gap = mw * 0.32f, pad = mw * 0.16f, panelGap = mw * 0.3f, rowGap = mh * 0.12f, rowH = mh + pad * 2;
+        List<List<Panel>> rows = new ArrayList<>();
+        List<Panel> row = null;
+        Panel cur = null;
+        float used = 0;
+        for (int i : order) {
+            Meld m = g.table.get(i);
             float w = m.tiles.size() * mw;
-            if (x + w > meldArea.right && x > meldArea.left) { x = meldArea.left; y += mh + rowGap; }
-            List<RectF> rs = new ArrayList<>();
-            for (int i = 0; i < m.tiles.size(); i++) rs.add(new RectF(x + i * mw + mw * 0.03f, y, x + (i + 1) * mw - mw * 0.03f, y + mh));
-            meldBoxes.add(new RectF(x - gap * 0.3f, y - rowGap * 0.3f, x + w + gap * 0.3f, y + mh + rowGap * 0.3f));
-            meldTiles.add(rs);
-            x += w + gap;
+            boolean same = cur != null && cur.owner == m.owner;
+            float need = same ? gap + w : (used > 0 ? panelGap : 0) + w + pad * 2;
+            if (row == null || (!same && ownRows) || used + need > meldArea.width()) {
+                row = new ArrayList<>();
+                rows.add(row);
+                used = 0;
+                same = false;
+                need = w + pad * 2;
+            }
+            if (!same) { cur = new Panel(m.owner); cur.w = w + pad * 2; row.add(cur); }
+            else cur.w += gap + w;
+            cur.melds.add(i);
+            used += need;
         }
-        return y + mh <= meldArea.bottom;
+        float total = rows.size() * rowH + (rows.size() - 1) * rowGap;
+        if (total > meldArea.height() && !force) return false;
+        float y = meldArea.top + Math.max(0, (meldArea.height() - total) / 2);
+        for (List<Panel> ps : rows) {
+            float width = panelGap * (ps.size() - 1);
+            for (Panel p : ps) width += p.w;
+            float x = meldArea.centerX() - width / 2;
+            for (Panel p : ps) {
+                p.r.set(x, y, x + p.w, y + rowH);
+                panels.add(p);
+                float mx = x + pad;
+                for (int i : p.melds) {
+                    List<Tile> ts = g.table.get(i).tiles;
+                    for (int k = 0; k < ts.size(); k++) {
+                        RectF t = new RectF(mx + mw * 0.03f, y + pad, mx + mw * 0.97f, y + pad + mh);
+                        meldTiles.get(i).add(t);
+                        tableRects.put(ts.get(k).id, t);
+                        mx += mw;
+                    }
+                    meldBoxes.get(i).set(mx - ts.size() * mw - gap / 2, y, mx + gap / 2, y + rowH);
+                    mx += gap;
+                }
+                x += p.w + panelGap;
+            }
+            y += rowH + rowGap;
+        }
+        return true;
     }
 
     private void drawMelds(Canvas c) {
         layoutMelds();
         int hot = dragging && src == Src.RACK ? meldAt(curX, curY) : -1;
+        for (Panel p : panels) {
+            float rad = p.r.height() * 0.14f;
+            int col = TileArt.seatColor(p.owner);
+            fill.setColor(0x33000000);
+            c.drawRoundRect(p.r, rad, rad, fill);
+            fill.setColor(TileArt.withAlpha(col, 0.14f));
+            c.drawRoundRect(p.r, rad, rad, fill);
+            stroke.setColor(TileArt.withAlpha(col, 0.55f));
+            stroke.setStrokeWidth(dp);
+            c.drawRoundRect(p.r, rad, rad, stroke);
+        }
         for (int i = 0; i < meldTiles.size() && i < g.table.size(); i++) {
             Meld m = g.table.get(i);
+            if (i == hot) {
+                RectF box = meldBoxes.get(i);
+                fill.setColor(TileArt.withAlpha(TileArt.GOLD, 0.45f));
+                c.drawRoundRect(box, box.height() * 0.12f, box.height() * 0.12f, fill);
+            }
             List<RectF> rs = meldTiles.get(i);
-            RectF box = meldBoxes.get(i);
-            fill.setColor(TileArt.withAlpha(TileArt.seatColor(m.owner), i == hot ? 0.45f : 0.16f));
-            c.drawRoundRect(box, box.height() * 0.12f, box.height() * 0.12f, fill);
             for (int k = 0; k < rs.size(); k++) {
                 Tile t = m.tiles.get(k);
                 if (hidden.contains(t.id)) continue;
@@ -506,6 +582,53 @@ final class GameView extends View implements Game.Listener {
         }
     }
 
+    /** Tiles already shown on the table, so that only new ones fly there. */
+    private final Set<Integer> tableSeen = new HashSet<>();
+    /** The slot each tile of the rack was last drawn in. */
+    private final java.util.Map<Integer, Integer> slotSeen = new java.util.HashMap<>();
+
+    private void seeTable() {
+        tableSeen.clear();
+        for (Meld m : g.table) for (Tile t : m.tiles) tableSeen.add(t.id);
+    }
+
+    /** Lets tiles that were just laid glide from the hand to their place on the table. */
+    private void flyToTable(int player) {
+        if (W == 0) { seeTable(); return; }
+        layoutMelds();
+        long now = SystemClock.uptimeMillis();
+        int n = 0;
+        for (Panel p : panels) for (int i : p.melds) for (Tile t : g.table.get(i).tiles) {
+            if (!tableSeen.add(t.id)) continue;
+            RectF to = tableRects.get(t.id);
+            Integer slot = slotSeen.get(t.id);
+            boolean mine = player == 0, dropped = mine && dragging;
+            float x = dropped ? curX : mine && slot != null ? slots[slot].centerX() : mine ? rack.centerX() : seatX[player];
+            float y = dropped ? curY : mine && slot != null ? slots[slot].centerY() : mine ? rack.top : seatY[player];
+            dropFly(t);
+            fly(t, true, x, y, mine ? tw : ptw * 0.5f, to.centerX(), to.centerY(), to.width(), now + n * 24L, dropped ? 160 : 340);
+            Fly f = flies.get(flies.size() - 1);
+            f.toTable = true;
+            f.wait = mine;
+            n++;
+        }
+    }
+
+    private void dropFly(Tile t) {
+        for (int i = flies.size() - 1; i >= 0; i--) if (flies.get(i).t == t) flies.remove(i);
+        hidden.remove(t.id);
+    }
+
+    /** After the rack was sorted: tiles glide to their new slots. */
+    private void slideRack() {
+        for (int i = 0; i < Player.SLOTS; i++) {
+            Tile t = g.players[0].rack[i];
+            Integer from = t == null ? null : slotSeen.get(t.id);
+            if (from == null || from == i || g.jokers.isWild(t)) continue;
+            dropFly(t);
+            fly(t, true, slots[from].centerX(), slots[from].centerY(), slots[from].width(), slots[i].centerX(), slots[i].centerY(), slots[i].width(), 0, 240);
+        }
+    }
     private int meldAt(float x, float y) {
         for (int i = 0; i < meldBoxes.size(); i++) if (meldBoxes.get(i).contains(x, y)) return i;
         return -1;
@@ -575,6 +698,7 @@ final class GameView extends View implements Game.Listener {
         List<RectF> marks = new ArrayList<>(), okeyMarks = new ArrayList<>(); // drawn last, so a neighbour does not cover the glow
         for (int i = 0; i < Player.SLOTS; i++) {
             Tile t = me.rack[i];
+            if (t != null) slotSeen.put(t.id, i);
             if (t == null || hidden.contains(t.id)) continue;
             if (dragging && src == Src.RACK && i == dragSlot) continue;
             boolean sel = selected.contains(t);
@@ -593,7 +717,9 @@ final class GameView extends View implements Game.Listener {
         for (int i = flies.size() - 1; i >= 0; i--) {
             Fly f = flies.get(i);
             float k = Math.min(1f, (now - f.start) / (float) f.dur);
-            if (k < 0) continue;
+            if (k < 0) { if (!f.wait) continue; k = 0; }
+            RectF to = f.toTable ? tableRects.get(f.t.id) : null;
+            if (to != null) { f.x1 = to.centerX(); f.y1 = to.centerY(); f.w1 = to.width(); }
             if (k >= 1f) { flies.remove(i); hidden.remove(f.t.id); continue; }
             float e = ease.getInterpolation(k);
             float x = f.x0 + (f.x1 - f.x0) * e, y = f.y0 + (f.y1 - f.y0) * e, w = f.w0 + (f.w1 - f.w0) * e;
@@ -675,7 +801,7 @@ final class GameView extends View implements Game.Listener {
 
     private static final String RUNS = "Seri Diz", PAIRS = "Çift Diz";
 
-    /** Wooden key beside the rack with small tiles showing what it does. */
+    /** Wooden key left of the rack with small tiles showing what it does. */
     private void drawSortButton(Canvas c, Btn b, boolean down) {
         RectF r = b.r;
         float rad = r.height() * 0.2f, push = down ? r.height() * 0.03f : 0;
@@ -683,14 +809,17 @@ final class GameView extends View implements Game.Listener {
         tmp.set(r.left, r.top + dp * 3, r.right, r.bottom + dp * 2);
         c.drawRoundRect(tmp, rad, rad, fill);
         tmp.set(r.left, r.top + push, r.right, r.bottom + push);
-        c.drawRoundRect(tmp, rad, rad, sideFill);
+        c.save();
+        c.translate(0, tmp.top);
+        c.drawRoundRect(tmp.left, 0, tmp.right, tmp.height(), rad, rad, sideFill);
+        c.restore();
         if (down) { fill.setColor(0x33000000); c.drawRoundRect(tmp, rad, rad, fill); }
         stroke.setColor(0x99F0C878);
         stroke.setStrokeWidth(dp * 1.2f);
         c.drawRoundRect(tmp, rad, rad, stroke);
         boolean runs = b.label.equals(RUNS);
         int n = runs ? 3 : 2;
-        float h = r.height() * 0.5f, w = h / 1.36f, gap = w * 0.1f, x = r.centerX() - (n * w + (n - 1) * gap) / 2, y = r.top + r.height() * 0.1f + push;
+        float h = r.height() * 0.48f, w = h / 1.36f, gap = w * 0.1f, x = r.centerX() - (n * w + (n - 1) * gap) / 2, y = r.top + r.height() * 0.09f + push;
         for (int i = 0; i < n; i++) {
             tmp.set(x, y, x + w, y + h);
             art.faceOf(c, tmp, runs ? 2 : 0, runs ? i + 1 : 7, false, false, 1f);
@@ -698,7 +827,7 @@ final class GameView extends View implements Game.Listener {
         }
         text.setTextAlign(Paint.Align.CENTER);
         text.setColor(0xFFFFF3DC);
-        fitText(b.label, r.width() * 0.88f, r.height() * 0.23f);
+        fitText(b.label, r.width() * 0.88f, r.height() * 0.29f);
         c.drawText(b.label, r.centerX(), r.bottom - r.height() * 0.12f + push, text);
     }
 
@@ -784,6 +913,7 @@ final class GameView extends View implements Game.Listener {
             }
         Solver.sortPlain(pool, g.jokers);
         me.arrange(groups, pool);
+        slideRack();
         sounds.clack();
         invalidate();
     }
@@ -796,6 +926,7 @@ final class GameView extends View implements Game.Listener {
         for (List<Tile> p : pairs) rest.removeAll(p);
         Solver.sortPlain(rest, g.jokers);
         me.arrange(pairs, rest);
+        slideRack();
         sounds.clack();
         invalidate();
     }
@@ -1001,6 +1132,7 @@ final class GameView extends View implements Game.Listener {
             else bots[p].play(g, p);
         }
         g.setListener(this);
+        seeTable();
         refresh();
     }
 
@@ -1014,6 +1146,8 @@ final class GameView extends View implements Game.Listener {
                 selected.clear();
                 flies.clear();
                 hidden.clear();
+                tableSeen.clear();
+                slotSeen.clear();
                 long t0 = SystemClock.uptimeMillis();
                 int k = 0;
                 for (int i = 0; i < Player.SLOTS; i++) {
@@ -1057,6 +1191,7 @@ final class GameView extends View implements Game.Listener {
                 sounds.clack();
                 break;
             case TAKE_OKEY: {
+                tableSeen.remove(e.tile.id);
                 RectF from = e.meld < meldTiles.size() && e.pos < meldTiles.get(e.meld).size() ? meldTiles.get(e.meld).get(e.pos) : stockRect;
                 if (e.player == 0) {
                     int s = g.players[0].slotOf(e.tile);
@@ -1083,7 +1218,10 @@ final class GameView extends View implements Game.Listener {
             Set<Integer> onTable = new HashSet<>();
             for (Meld m : g.table) for (Tile t : m.tiles) onTable.add(t.id);
             for (int i = flies.size() - 1; i >= 0; i--)
-                if (onTable.contains(flies.get(i).t.id)) { hidden.remove(flies.get(i).t.id); flies.remove(i); }
+                if (!flies.get(i).toTable && onTable.contains(flies.get(i).t.id)) { hidden.remove(flies.get(i).t.id); flies.remove(i); }
+            flyToTable(e.player);
+            // what is left after opening closes up
+            if (e.type == Game.EvType.OPEN && e.player == 0) { if (g.players[0].pairsOpened) arrangePairs(); else arrangeRuns(); }
         }
         switch (e.type) {
             case PENALTY:

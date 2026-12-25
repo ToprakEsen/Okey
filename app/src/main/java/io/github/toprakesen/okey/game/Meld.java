@@ -72,8 +72,12 @@ public final class Meld {
         System.arraycopy(colors, 0, m.setColors, 0, 4);
         m.tiles.addAll(real);
         m.tiles.addAll(wild);
+        m.sortSet(j);
         return m;
     }
+
+    /** A set always shows its colours in the same order, okeys last. */
+    private void sortSet(Jokers j) { tiles.sort(java.util.Comparator.comparingInt(t -> j.isWild(t) ? 9 : j.c(t))); }
 
     private static Meld run(List<Tile> tiles, Jokers j, boolean highOne, int owner) {
         int color = -1;
@@ -160,8 +164,9 @@ public final class Meld {
     public Tile takeOkey(Tile t, Jokers j) {
         int at = okeyFor(t, j);
         if (at < 0) throw new IllegalArgumentException("no okey for this tile");
-        if (kind == SET) setColors[j.c(t)] = true;
-        return tiles.set(at, t);
+        Tile okey = tiles.set(at, t);
+        if (kind == SET) { setColors[j.c(t)] = true; sortSet(j); }
+        return okey;
     }
 
     /** Rebuilds a meld exactly as it was saved (see Game.save). */
@@ -180,6 +185,7 @@ public final class Meld {
         if (kind == SET) {
             tiles.add(t);
             if (!j.isWild(t)) setColors[j.c(t)] = true;
+            sortSet(j);
         } else if (side > 0) { tiles.add(t); end++; }
         else { tiles.add(0, t); start--; }
     }
