@@ -11,6 +11,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -94,7 +95,10 @@ public final class MainActivity extends Activity implements GameView.Host {
     /** Earned in the hand that just ended; shown on its result card. */
     private List<Records.Achievement> fresh = new ArrayList<>();
     /** The current page, and above it short messages. */
-    private FrameLayout stage, notes;
+    private FrameLayout stage, over, notes;
+    /** The pause screen while a game is stopped; the main menu when it is Karma's. */
+    private Slant pause;
+    private KarmaMenu karmaMenu;
 
     private TextView footer;
     private boolean updating, checkedThisRun, autoInstallTried;
@@ -107,6 +111,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         dp = getResources().getDisplayMetrics().density;
         prefs = new Prefs(this);
         TileArt.style = prefs.tiles();
+        Look.karma = getIntent().getIntExtra("look", prefs.look()) == 1;
         String demo = getIntent().getStringExtra("demo");
         this.demo = demo != null;
         daily = new DailyLog(demo == null ? prefs.daily() : demo.equals("daily") ? demoDays() : null);
@@ -125,7 +130,9 @@ public final class MainActivity extends Activity implements GameView.Host {
         FrameLayout all = new FrameLayout(this);
         stage = new FrameLayout(this);
         notes = new FrameLayout(this);
+        over = new FrameLayout(this);
         all.addView(stage, match());
+        all.addView(over, match());
         all.addView(notes, match());
         setContentView(all);
         showMenu();
@@ -133,6 +140,13 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (demo == null) offerLesson();
         else if (demo.equals("menu")) offerLessonCard();
         else if (demo.equals("stats")) showStats();
+        else if (demo.equals("settings")) showSettings();
+        else if (demo.equals("rules")) showRules();
+        else if (demo.equals("pause")) {
+            startGame(Game.Mode.YUZBIR, false);
+            gameView.setAutoplay(true, false);
+            ui.postDelayed(this::onMenu, 4000);
+        }
         else if (demo.equals("lesson")) startLesson();
         else if (demo.equals("daily")) showDaily();
         else if (demo.equals("cupplay")) {
@@ -301,6 +315,7 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     /** The table is left: the game is kept, its view stops. */
     private void leaveGame() {
+        dropPause();
         saveGame();
         if (gameView != null) { gameView.stop(); gameView = null; }
         game = null;
@@ -311,6 +326,9 @@ public final class MainActivity extends Activity implements GameView.Host {
         leaveGame();
         inSettings = false;
         setBackHandler(false);
+        footer = null;
+        karmaMenu = null;
+        if (Look.karma) { showKarmaMenu(); return; }
 
         FrameLayout root = new FrameLayout(this);
         root.addView(new MenuArt.Backdrop(this, prefs.theme()), match());
@@ -360,10 +378,10 @@ public final class MainActivity extends Activity implements GameView.Host {
 
         LinearLayout small = new LinearLayout(this);
         small.setGravity(Gravity.CENTER);
-        small.addView(chip("Ayarlar", v -> showSettings()), smallLp());
-        small.addView(chip("Kurallar", v -> showRules()), smallLp());
-        small.addView(chip("Öğretici", v -> startLesson()), smallLp());
-        small.addView(chip("İstatistik", v -> showStats()), smallLp());
+        small.addView(chip("Ayarlar", Marks.GEAR, null, 0xFF24282B, v -> showSettings()), smallLp());
+        small.addView(chip("Kurallar", Marks.BOOK, null, 0xFF1C5DB3, v -> showRules()), smallLp());
+        small.addView(chip("Öğretici", 0, "?", 0xFF1F7A45, v -> startLesson()), smallLp());
+        small.addView(chip("İstatistik", Marks.BARS, null, 0xFFC62A22, v -> showStats()), smallLp());
         page.addView(small);
 
         footer = label("", 12, 0x99FFFFFF);
@@ -378,6 +396,29 @@ public final class MainActivity extends Activity implements GameView.Host {
         sv.addView(page, match());
         root.addView(sv, match());
         go(root);
+        installUpdateIfReady();
+    }
+
+    /** Karma's menu: every game a leaning row, the logo beside it. */
+    private void showKarmaMenu() {
+        List<Slant.Item> rows = new ArrayList<>(), small = new ArrayList<>();
+        LocalDate today = LocalDate.now();
+        int[] mine = daily.get(today);
+        int streak = daily.streak(today);
+        if (prefs.savedGame() != null) rows.add(new Slant.Item("Devam et", prefs.savedSummary(), Marks.PLAY, null, 0xFF1F7A45, this::resumeGame));
+        rows.add(new Slant.Item("101 Okey", "101 ile aç, işle", 0, "101", 0xFFC62A22, () -> askNewGame(Game.Mode.YUZBIR, false)));
+        rows.add(new Slant.Item("Klasik Okey", "14 taş, gösterge", 0, "14", 0xFF1C5DB3, () -> askNewGame(Game.Mode.CLASSIC, false)));
+        rows.add(new Slant.Item("Eşli 101", "karşındaki bot eşin", 0, "2", 0xFFD98200, () -> askNewGame(Game.Mode.YUZBIR, true)));
+        rows.add(new Slant.Item("Günün eli", mine != null ? "bugün " + mine[1] + ". oldun" : streak > 0 ? streak + " günlük serin var" : "herkese aynı taşlar",
+                0, Integer.toString(today.getDayOfMonth()), 0xFF24282B, this::showDaily));
+        rows.add(new Slant.Item("Turnuva", cup != null && cup.running() ? Cup.ROUNDS[cup.round] + " seni bekliyor" : "16 oyuncu, tek kupa", Marks.CUP, null, 0xFFD98200, this::showCup));
+        small.add(new Slant.Item("Ayarlar", null, Marks.GEAR, null, 0, this::showSettings));
+        small.add(new Slant.Item("Kurallar", null, Marks.BOOK, null, 0, this::showRules));
+        small.add(new Slant.Item("Öğretici", null, 0, "?", 0, this::startLesson));
+        small.add(new Slant.Item("İstatistik", null, Marks.BARS, null, 0, this::showStats));
+        karmaMenu = new KarmaMenu(this, sounds, prefs.theme(), "Ne oynuyoruz?", "Üç rakibe karşı,", "internetsiz ve reklamsız", rows, small);
+        setFooter(downloadedVersion != null ? "Yeni sürüm " + downloadedVersion + " hazır · kurmak için dokun" : "Güncellemeleri denetlemek için dokun");
+        go(karmaMenu);
         installUpdateIfReady();
     }
 
@@ -435,12 +476,32 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private TextView title(String s, float size, int color) {
         TextView t = label(s, size, color);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setTypeface(Look.karma ? Look.HEAD : Look.MEDIUM);
+        if (Look.karma) t.setTextSize(size * 1.1f);
         return t;
     }
 
-    /** Rounded background with a ripple; stroke 0 = no border. */
-    private RippleDrawable surface(int top, int bottom, float radius, int stroke) {
+    /** The look of a key: the main one is gold. */
+    private void dress(TextView t, boolean primary) {
+        if (!Look.karma) {
+            t.setBackground(primary ? surface(0xFFF6CF7C, 0xFFD99A33, 21, 0x66FFFFFF) : surface(0x33FFFFFF, 0x1FFFFFFF, 21, 0x40FFFFFF));
+            return;
+        }
+        Drawable d = primary ? new Look.Slab(Look.GOLD_TOP, Look.GOLD_LOW, px(11), Look.RED, px(4), 0, 0) : new Look.Slab(0xCC04110F, 0xCC04110F, px(11), 0, 0, 0x33FFFFFF, dp);
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x59FFFFFF), d, null));
+        t.setPadding(0, 0, primary ? px(4) : 0, primary ? px(4) : 0);
+    }
+
+    /** The look of a card that lies over the table. */
+    private void sheet(LinearLayout card) {
+        card.setBackground(new Look.Sheet(prefs.theme(), dp));
+        if (Look.karma) card.setPadding(px(38), px(16), px(28), px(16));
+        else card.setPadding(px(24), px(18), px(24), px(16));
+    }
+
+    /** Background with a ripple, rounded or (Karma) slanted; stroke 0 = no border. */
+    private Drawable surface(int top, int bottom, float radius, int stroke) {
+        if (Look.karma) return new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), new Look.Slab(top, bottom, px(7), 0, 0, stroke, dp), null);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
         g.setCornerRadius(px(radius));
         if (stroke != 0) g.setStroke(px(1), stroke);
@@ -471,23 +532,34 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     private View resumeButton() {
+        FrameLayout f = new FrameLayout(this);
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(surface(0xFFF6CF7C, 0xFFD99A33, 29, 0x66FFFFFF));
-        b.setElevation(px(5));
+        f.setBackground(surface(0xFFF6CF7C, 0xFFD99A33, 29, 0x66FFFFFF));
+        f.setElevation(px(5));
         b.addView(title("Devam Et", 18, 0xFF1C1408));
         b.addView(label(prefs.savedSummary(), 12, 0xB31C1408));
-        onTap(b, v -> resumeGame());
+        f.addView(b, match());
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(34), px(42), Gravity.CENTER_VERTICAL);
+        lp.leftMargin = px(20);
+        f.addView(new Marks.Tile(this, Marks.PLAY, null, 0xFF1F7A45), lp);
+        onTap(f, v -> resumeGame());
+        return f;
+    }
+
+    private View chip(String name, int icon, String mark, int color, View.OnClickListener l) {
+        LinearLayout b = new LinearLayout(this);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(surface(0x33FFFFFF, 0x1FFFFFFF, 21, 0x40FFFFFF));
+        b.addView(new Marks.Tile(this, icon, mark, color), new LinearLayout.LayoutParams(px(24), px(30)));
+        TextView t = title(name, 15, 0xFFFFFFFF);
+        t.setPadding(px(9), 0, px(4), 0);
+        b.addView(t);
+        onTap(b, l);
         return b;
     }
 
-    private View chip(String name, View.OnClickListener l) {
-        TextView t = title(name, 15, 0xFFFFFFFF);
-        t.setBackground(surface(0x33FFFFFF, 0x1FFFFFFF, 21, 0x40FFFFFF));
-        onTap(t, l);
-        return t;
-    }
     // ------------------------------------------------------------------ game
 
     /** A new game from the menu; asks first when it would throw away the saved one. */
@@ -521,6 +593,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     private void play(Game g, Kind kind, int level, long seed, String tag) { play(g, kind, level, seed, tag, null); }
 
     private void play(Game g, Kind kind, int level, long seed, String tag, Lesson lesson) {
+        dropPause();
         if (gameView != null) gameView.stop();
         game = g;
         this.kind = kind;
@@ -565,10 +638,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     private AlertDialog showDialog(AlertDialog.Builder b) {
         AlertDialog d = b.create();
         if (d.getWindow() != null) {
-            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF2B3536, 0xFF1D2526});
-            g.setCornerRadius(px(20));
-            g.setStroke(px(1), 0x26FFFFFF);
-            d.getWindow().setBackgroundDrawable(new InsetDrawable(g, px(16)));
+            d.getWindow().setBackgroundDrawable(new InsetDrawable(new Look.Sheet(prefs.theme(), dp), px(16)));
         }
         d.setOnShowListener(x -> {
             if (d.getWindow() != null) {
@@ -584,22 +654,82 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     @Override public void onMenu() {
         if (game == null) return;
-        List<String> items = new ArrayList<>();
-        List<Runnable> acts = new ArrayList<>();
-        items.add("Devam et"); acts.add(() -> { });
-        if (kind != Kind.LESSON) { items.add("Puan tablosu"); acts.add(() -> onHandEnd(null)); }
-        items.add("Kurallar"); acts.add(this::showRules);
-        if (kind == Kind.NORMAL) {
-            items.add("Yeni oyun");
-            acts.add(() -> confirm("Bu oyun bırakılıp yenisi başlasın mı?", "Yeni oyun", () -> startGame(game.mode, game.partners)));
+        if (pause != null) { // the back key: out of the pause, or into it again while it still closes
+            if (pause.isOpen()) pause.close(); else { pause.reopen(); gameView.pause(true); }
+            return;
         }
-        items.add(kind == Kind.LESSON ? "Dersi bırak" : kind == Kind.DAILY && !counts ? "Ana menüye dön" : "Ana menüye dön (oyun kaydedilir)");
-        acts.add(this::showMenu);
-        showDialog(dialog().setTitle(kind == Kind.LESSON ? "Ders durdu" : "Oyun durdu").setItems(items.toArray(new String[0]), (d, which) -> { sounds.click(); acts.get(which).run(); }));
+        if (gameView == null || gameView.getWidth() == 0) return;
+        List<Slant.Item> items = new ArrayList<>();
+        items.add(new Slant.Item("Devam et", null, Marks.PLAY, null, 0xFF1F7A45, () -> { if (pause != null) pause.close(); }));
+        if (kind != Kind.LESSON) items.add(new Slant.Item("Puan tablosu", null, Marks.BARS, null, 0xFFC62A22, () -> onHandEnd(null)));
+        items.add(new Slant.Item("Kurallar", null, Marks.BOOK, null, 0xFF1C5DB3, this::showRules));
+        if (kind == Kind.NORMAL) items.add(new Slant.Item("Yeni oyun", null, Marks.AGAIN, null, 0xFFD98200,
+                () -> confirm("Bu oyun bırakılıp yenisi başlasın mı?", "Yeni oyun", () -> startGame(game.mode, game.partners))));
+        items.add(kind == Kind.LESSON ? new Slant.Item("Dersi bırak", null, Marks.HOME, null, 0xFF24282B, this::showMenu)
+                : new Slant.Item("Ana menüye dön", kind == Kind.DAILY && !counts ? null : "Oyun kaydedilir", Marks.HOME, null, 0xFF24282B, this::showMenu));
+
+        String name = kind == Kind.LESSON ? "Ders durdu" : "Oyun durdu", accent = null;
+        String about = game.classic() ? "Klasik, " + game.players[0].total + " puan." : (game.partners ? "Eşli 101" : "101") + (game.doubling ? " katlamalı" : "") + ", el " + Math.max(1, game.handNo) + "/" + game.handsTotal + ".";
+        if (kind == Kind.LESSON) about = "101 öğreniyorsun.";
+        else if (gameView.tag != null) about = gameView.tag + ", " + (game.classic() ? "klasik." : "101.");
+        if (game.phase == Game.Phase.DRAW || game.phase == Game.Phase.PLAY) accent = game.turn == 0 ? "Sıra sende" : "Sıra: " + game.players[game.turn].name;
+        Slant.Audio audio = new Slant.Audio() {
+            @Override public boolean sound() { return prefs.sound(); }
+            @Override public void sound(boolean on) { soundOn(on); }
+            @Override public int level(boolean music) { return music ? prefs.music() : prefs.murmur(); }
+            @Override public void level(boolean music, int l) { if (music) prefs.music(l); else prefs.murmur(l); ambient(); }
+        };
+        final GameView table = gameView;
+        final Slant p = Look.karma ? new KarmaMenu(this, sounds, audio, prefs.theme(), table, name, about, accent, items)
+                : new KecePause(this, sounds, audio, prefs.theme(), table, name, about, accent, items);
+        table.pause(true);
+        p.onOpened = () -> { if (pause == p && p.isOpen()) table.setVisibility(View.INVISIBLE); }; // hidden by the blurred copy: need not be drawn
+        p.onClosing = () -> table.setVisibility(View.VISIBLE);
+        p.onClosed = () -> { if (pause == p && !p.isOpen()) dropPause(); };
+        pause = p;
+        over.addView(p, match());
+    }
+
+    /** Takes the pause screen away at once; the game goes on if it is still there. */
+    private void dropPause() {
+        if (pause == null) return;
+        over.removeView(pause);
+        pause = null;
+        if (gameView == null) return;
+        gameView.setVisibility(View.VISIBLE);
+        gameView.pause(false);
+    }
+
+    private void soundOn(boolean on) {
+        prefs.sound(on);
+        sounds.enabled = on;
+        if (!on) sounds.stopTune();
+        ambient();
     }
 
     @Override public void confirm(String message, String yes, Runnable onYes) {
+        if (Look.karma) {
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.addView(heading("Emin misin?"));
+            TextView t = label(message, 16, 0xF2FFFFFF);
+            t.setGravity(Gravity.START);
+            t.setPadding(0, px(10), 0, px(4));
+            box.addView(t);
+            overlay(box, 500, yes, onYes, "Vazgeç", () -> { }, true);
+            return;
+        }
         showDialog(dialog().setMessage(message).setPositiveButton(yes, (d, w) -> { sounds.click(); onYes.run(); }).setNegativeButton("Vazgeç", (d, w) -> sounds.click()));
+    }
+
+    /** Karma: a leaning headline with a hard shadow. */
+    private TextView heading(String s) {
+        TextView t = title(Look.up(s), 25, Look.CREAM);
+        t.setGravity(Gravity.START);
+        t.setShadowLayer(0.01f, px(2), px(2), Look.dark(prefs.theme()));
+        t.setPivotX(0);
+        t.setRotation(-1.6f);
+        return t;
     }
 
     /** A short message: on the table in its status line, elsewhere on a small card at the bottom. */
@@ -625,6 +755,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     /** Hand result (r != null) or the score table (r == null). */
     @Override public void onHandEnd(Game.HandResult r) {
         if (game == null || isFinishing()) return;
+        if (r != null) dropPause(); // the hand ended while the pause screen came in
         if (kind == Kind.LESSON) { if (r != null) showLessonDone(); return; }
         if (handDialog != null && handDialog.isShowing()) handDialog.dismiss();
         final Dialog d = new Dialog(this, R.style.Theme_Okey_Overlay);
@@ -635,12 +766,8 @@ public final class MainActivity extends Activity implements GameView.Host {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setClickable(true);
-        card.setPadding(px(22), px(16), px(22), px(14));
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF2E3A3B, 0xFF1A2122});
-        g.setCornerRadius(px(24));
-        g.setStroke(px(1), 0x40F4C872);
-        card.setBackground(g);
-        card.setElevation(px(12));
+        sheet(card);
+        if (!Look.karma) card.setElevation(px(12));
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -669,8 +796,9 @@ public final class MainActivity extends Activity implements GameView.Host {
             if (over && kind == Kind.DAILY) head = "Günün elinde " + place(r) + (place(r) == 1 ? ". oldun!" : ". oldun");
             if (over && kind == Kind.CUP && cup != null)
                 head = cup.won ? "Kupa senin!" : cup.out ? "Turnuva burada bitti" : (place(r) == 1 ? "Masayı kazandın: " : "İkinci oldun: ") + Cup.ROUNDS[cup.round].toLowerCase(TR) + " seni bekliyor!";
-            TextView h = title(head, 20, mine ? 0xFFF4C872 : 0xFFFFFFFF);
+            TextView h = title(Look.key(head), 20, mine ? 0xFFF4C872 : 0xFFFFFFFF);
             h.setPadding(0, px(6), 0, 0);
+            if (Look.karma) { h.setRotation(-3); h.setShadowLayer(0.01f, px(2), px(2), Look.dark(prefs.theme())); }
             left.addView(h);
             String about = over ? r.title + " " + r.detail : r.detail;
             if (!about.trim().isEmpty()) {
@@ -686,7 +814,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         if (r == null) {
-            TextView t = title("Puan tablosu", 20, 0xFFFFFFFF);
+            TextView t = Look.karma ? heading("Puan tablosu") : title("Puan tablosu", 20, 0xFFFFFFFF);
             t.setGravity(Gravity.START);
             rows.addView(t);
         }
@@ -733,8 +861,8 @@ public final class MainActivity extends Activity implements GameView.Host {
         else {
             keys.addView(key("Ana menü", false, d, this::showMenu), keyLp());
             if (summary != null) {
-                TextView t = title("El özeti", 15, 0xFFFFFFFF);
-                t.setBackground(surface(0x33FFFFFF, 0x1FFFFFFF, 21, 0x40FFFFFF));
+                TextView t = title(Look.key("El özeti"), 15, 0xFFFFFFFF);
+                dress(t, false);
                 onTap(t, v -> showSummary());
                 keys.addView(t, keyLp());
             }
@@ -791,8 +919,8 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     /** A button of the result card: closes it, then does its job. */
     private View key(String name, boolean primary, Dialog d, Runnable act) {
-        TextView t = title(name, 15, primary ? 0xFF1C1408 : 0xFFFFFFFF);
-        t.setBackground(primary ? surface(0xFFF6CF7C, 0xFFD99A33, 21, 0x66FFFFFF) : surface(0x33FFFFFF, 0x1FFFFFFF, 21, 0x40FFFFFF));
+        TextView t = title(Look.key(name), 15, primary ? 0xFF1C1408 : 0xFFFFFFFF);
+        dress(t, primary);
         onTap(t, v -> { d.dismiss(); act.run(); });
         return t;
     }
@@ -805,13 +933,15 @@ public final class MainActivity extends Activity implements GameView.Host {
         GradientDrawable g = new GradientDrawable();
         g.setColor(me ? 0x33E8B04B : 0x14FFFFFF);
         g.setCornerRadius(px(12));
-        row.setBackground(g);
+        row.setBackground(!Look.karma ? g : me ? new Look.Slab(Look.GOLD_TOP, Look.GOLD_LOW, px(9), Look.RED, px(3), 0, 0) : new Look.Slab(0x8C000000, 0x8C000000, px(9), 0, 0, 0, 0));
+        final int ink = Look.karma && me ? Look.INK : me ? 0xFFF4C872 : 0xFFFFFFFF;
+        if (Look.karma) row.setPadding(px(14), px(3), px(18), px(5));
         if (seat >= 0) {
             String[] names = new String[4];
             for (int i = 0; i < 4; i++) names[i] = game.players[i].name;
             row.addView(new Fx.Portrait(this, names, prefs.avatar(), false, false, seat), new LinearLayout.LayoutParams(px(32), px(game.partners ? 25 : 32)));
         } else row.addView(new View(this), new LinearLayout.LayoutParams(px(4), px(25)));
-        TextView n = title(name, 15, me ? 0xFFF4C872 : 0xFFFFFFFF);
+        TextView n = title(name, 15, ink);
         n.setGravity(Gravity.START);
         n.setSingleLine(true);
         n.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -821,13 +951,13 @@ public final class MainActivity extends Activity implements GameView.Host {
             boolean good = game.classic() ? delta > 0 : delta < 0;
             TextView c = title((delta > 0 ? "+" : "") + delta, 13, delta == 0 ? 0x99FFFFFF : good ? 0xFF8FE3B0 : 0xFFFFA598);
             GradientDrawable b = new GradientDrawable();
-            b.setColor(delta == 0 ? 0x1AFFFFFF : good ? 0x333FB27F : 0x33D0514A);
-            b.setCornerRadius(px(10));
+            b.setColor(Look.karma && me ? 0xE61C1408 : delta == 0 ? 0x1AFFFFFF : good ? 0x333FB27F : 0x33D0514A);
+            b.setCornerRadius(px(Look.karma ? 0 : 10));
             c.setBackground(b);
             c.setPadding(px(9), px(2), px(9), px(2));
             row.addView(c);
         }
-        TextView t = title(Integer.toString(total), 17, me ? 0xFFF4C872 : 0xFFFFFFFF);
+        TextView t = title(Integer.toString(total), 17, ink);
         t.setGravity(Gravity.END);
         t.setMinWidth(px(58));
         row.addView(t);
@@ -914,7 +1044,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         boolean classic = s.review.classic();
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(title("El özeti", 20, 0xFFFFFFFF));
+        box.addView(Look.karma ? heading("El özeti") : title("El özeti", 20, 0xFFFFFFFF));
         if (!s.steps.isEmpty()) {
             box.addView(label(classic ? "Her turda perdeki taşların (çizgi: bitirmek için 14)" : "Her turda perlerinin puanı (çizgi: açmak için gereken)", 12, 0x99FFFFFF));
             box.addView(new Fx.Progress(this, s.steps), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(118)));
@@ -942,16 +1072,14 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     /** A card over everything with one or two keys. */
-    private void overlay(View content, int width, String yes, Runnable onYes, String no, Runnable onNo) {
+    private void overlay(View content, int width, String yes, Runnable onYes, String no, Runnable onNo) { overlay(content, width, yes, onYes, no, onNo, no == null && "Kapat".equals(yes)); }
+
+    private void overlay(View content, int width, String yes, Runnable onYes, String no, Runnable onNo, boolean cancelable) {
         final Dialog d = new Dialog(this, R.style.Theme_Okey_Overlay);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setClickable(true);
-        card.setPadding(px(22), px(16), px(22), px(14));
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF2E3A3B, 0xFF1A2122});
-        g.setCornerRadius(px(24));
-        g.setStroke(px(1), 0x40F4C872);
-        card.setBackground(g);
+        sheet(card);
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
         sv.addView(content);
@@ -966,7 +1094,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         root.setPadding(px(20), px(12), px(20), px(12));
         root.addView(card, new FrameLayout.LayoutParams(Math.min(px(width), getResources().getDisplayMetrics().widthPixels - px(40)), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         d.setContentView(root);
-        d.setCancelable(no == null && onYes != null && "Kapat".equals(yes));
+        d.setCancelable(cancelable);
         d.show();
         if (d.getWindow() != null) {
             d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
@@ -986,8 +1114,9 @@ public final class MainActivity extends Activity implements GameView.Host {
     private void offerLessonCard() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(title("Hoş geldin!", 22, 0xFFF4C872));
+        box.addView(Look.karma ? heading("Hoş geldin!") : title("Hoş geldin!", 22, 0xFFF4C872));
         TextView t = label("Okeyi hiç bilmiyorsan ya da 101'i merak ediyorsan kısa bir dersle başla: taş dizmeyi, el açmayı, işlemeyi ve okeyi almayı oynayarak öğrenirsin.", 15, 0xE6FFFFFF);
+        if (Look.karma) t.setGravity(Gravity.START);
         t.setPadding(0, px(8), 0, 0);
         box.addView(t);
         overlay(box, 480, "Derse başla", this::startLesson, "Biliyorum, geç", () -> { });
@@ -1002,7 +1131,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         sounds.game(true, 0);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(title("Tebrikler, ilk elini bitirdin!", 22, 0xFFF4C872));
+        box.addView(Look.karma ? heading("İlk elini bitirdin!") : title("Tebrikler, ilk elini bitirdin!", 22, 0xFFF4C872));
         TextView t = label("Per dizdin, 101 ile açtın, taş işledin, yerdeki okeyi alıp kullandın.\n\n"
                 + "Aklında olsun: işlek bir taşı ya da okeyi atmak 101 ceza yazar; elini hiç açamayan 202 yer. "
                 + "Takılırsan oyunda İpucu tuşu ne yapacağını söyler.", 15, 0xE6FFFFFF);
@@ -1084,8 +1213,8 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     /** A key on a page. */
     private View press(String name, boolean primary, Runnable act) {
-        TextView t = title(name, 15, primary ? 0xFF1C1408 : 0xFFFFFFFF);
-        t.setBackground(primary ? surface(0xFFF6CF7C, 0xFFD99A33, 21, 0x66FFFFFF) : surface(0x33FFFFFF, 0x1FFFFFFF, 21, 0x40FFFFFF));
+        TextView t = title(Look.key(name), 15, primary ? 0xFF1C1408 : 0xFFFFFFFF);
+        dress(t, primary);
         onTap(t, v -> act.run());
         return t;
     }
@@ -1282,6 +1411,13 @@ public final class MainActivity extends Activity implements GameView.Host {
         MenuArt.Preview preview = new MenuArt.Preview(this, prefs.theme(), prefs.rack(), prefs.bigTiles());
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(104));
         plp.topMargin = px(10);
+        look.addView(caption("Arayüz"));
+        look.addView(segments(Look.NAMES, Look.karma ? 1 : 0, i -> {
+            if (Look.karma == (i == 1)) return;
+            prefs.look(i);
+            Look.karma = i == 1;
+            showSettings();
+        }));
         look.addView(preview, plp);
         look.addView(caption("Masa rengi"));
         look.addView(segments(Themes.NAMES, prefs.theme(), i -> {
@@ -1311,12 +1447,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         look.addView(toggle("Okeyi ters tut", "Istakandaki okey yüzü kapalı durur", prefs.okeyDown(), prefs::okeyDown));
 
         LinearLayout more = section(b, "SES VE DİĞER");
-        more.addView(toggle("Ses", null, prefs.sound(), on -> {
-            prefs.sound(on);
-            sounds.enabled = on;
-            if (!on) sounds.stopTune();
-            ambient();
-        }));
+        more.addView(toggle("Ses", null, prefs.sound(), this::soundOn));
         more.addView(caption("Kahvehane uğultusu"));
         more.addView(segments(LOUDNESS, prefs.murmur(), i -> { prefs.murmur(i); ambient(); }));
         more.addView(caption("Arka plan müziği"));
@@ -1345,12 +1476,13 @@ public final class MainActivity extends Activity implements GameView.Host {
         page.setPadding(px(28), px(14), px(28), 0);
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView arrow = title("‹  Geri", 15, 0xFFFFFFFF);
-        arrow.setBackground(surface(0x33FFFFFF, 0x1FFFFFFF, 20, 0x40FFFFFF));
+        TextView arrow = title(Look.key("‹  Geri"), 15, 0xFFFFFFFF);
+        dress(arrow, false);
         onTap(arrow, v -> showMenu());
         head.addView(arrow, new LinearLayout.LayoutParams(px(96), px(40)));
-        TextView t = title(name, 22, 0xFFFFFFFF);
-        t.setPadding(px(18), 0, 0, 0);
+        TextView t = Look.karma ? heading(name) : title(name, 22, 0xFFFFFFFF);
+        if (Look.karma) t.setTextSize(31);
+        t.setPadding(px(18), 0, px(8), 0);
         head.addView(t);
         page.addView(head);
         ScrollView sv = new ScrollView(this);
@@ -1381,10 +1513,27 @@ public final class MainActivity extends Activity implements GameView.Host {
         g.setCornerRadius(px(18));
         g.setStroke(px(1), 0x1FFFFFFF);
         c.setBackground(g);
-        TextView t = title(name, 12, 0xFFE8B04B);
+        if (Look.karma) {
+            c.setBackground(new Look.Slab(0xF0061512, 0xF004110F, px(14), 0, 0, 0, 0));
+            c.setPadding(px(26), px(14), px(26), px(18));
+        }
+        TextView t = title(name, 12, Look.karma ? Look.INK : 0xFFE8B04B);
         t.setGravity(Gravity.START);
-        t.setLetterSpacing(0.12f);
-        c.addView(t);
+        t.setLetterSpacing(Look.karma ? 0.03f : 0.12f);
+        if (Look.karma) { // a gold label stuck on at an angle
+            t.setTextSize(15);
+            t.setBackground(new Look.Slab(Look.GOLD_TOP, Look.GOLD_LOW, px(6), Look.RED, px(3), 0, 0));
+            t.setPadding(px(13), px(2), px(16), px(5));
+            t.setRotation(-1.5f);
+            c.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else {
+            c.addView(t);
+            View rule = new View(this);
+            rule.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0x8CE8B04B, 0x00E8B04B}));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, px(1)));
+            rlp.topMargin = px(6);
+            c.addView(rule, rlp);
+        }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = px(12);
         parent.addView(c, lp);
@@ -1408,8 +1557,10 @@ public final class MainActivity extends Activity implements GameView.Host {
     /** One choice out of a few, side by side. */
     private View segments(String[] names, int sel, IntConsumer onPick) {
         LinearLayout row = new LinearLayout(this);
-        row.setPadding(px(3), px(3), px(3), px(3));
-        row.setBackground(surface(0x4D000000, 0x4D000000, 13, 0x1FFFFFFF));
+        if (!Look.karma) {
+            row.setPadding(px(3), px(3), px(3), px(3));
+            row.setBackground(surface(0x4D000000, 0x4D000000, 13, 0x1FFFFFFF));
+        }
         TextView[] all = new TextView[names.length];
         for (int i = 0; i < names.length; i++) {
             TextView t = title(names[i], 14, 0);
@@ -1426,6 +1577,11 @@ public final class MainActivity extends Activity implements GameView.Host {
         for (int i = 0; i < all.length; i++) {
             boolean on = i == sel;
             all[i].setSelected(on);
+            if (Look.karma) {
+                all[i].setTextColor(on ? 0xFFF8D68F : 0xCCFFFFFF);
+                all[i].setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), new Look.Under(on, dp), null));
+                continue;
+            }
             all[i].setTextColor(on ? 0xFF1C1408 : 0xCCFFFFFF);
             all[i].setBackground(on ? surface(0xFFF4C872, 0xFFDDA03C, 10, 0) : surface(0, 0, 10, 0));
         }
@@ -1462,6 +1618,15 @@ public final class MainActivity extends Activity implements GameView.Host {
         t.setLineSpacing(0, 1.15f);
         t.setPadding(px(22), px(8), px(22), px(8));
         t.setText(RULES);
+        if (Look.karma) {
+            t.setPadding(0, px(10), px(6), 0);
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.addView(heading("Kurallar"));
+            box.addView(t);
+            overlay(box, 720, "Kapat", () -> { }, null, null);
+            return;
+        }
         ScrollView sv = new ScrollView(this);
         sv.addView(t);
         showDialog(dialog().setTitle("Kurallar").setView(sv).setPositiveButton("Tamam", null));
@@ -1592,7 +1757,9 @@ public final class MainActivity extends Activity implements GameView.Host {
     // ------------------------------------------------------------------ updates
 
     private void setFooter(String s) {
-        if (footer != null) footer.setText("Sürüm " + Updater.current(this) + " · " + s);
+        String all = "Sürüm " + Updater.current(this) + " · " + s;
+        if (footer != null) footer.setText(all);
+        if (karmaMenu != null) karmaMenu.foot(all, () -> maybeCheckUpdate(true));
     }
 
     /** Checks GitHub Releases at start (at most every few hours) or when asked; downloads by itself. */

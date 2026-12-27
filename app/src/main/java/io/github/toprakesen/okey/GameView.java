@@ -152,7 +152,7 @@ final class GameView extends View implements Game.Listener {
         for (int i = 1; i < 4; i++) bots[i] = new Bot(level, seed + i, Rivals.styleOf(g.players[i].name));
         for (int i = 0; i < Player.SLOTS; i++) slots[i] = new RectF();
         for (int i = 0; i < 4; i++) piles[i] = new RectF();
-        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        text.setTypeface(Look.karma ? Look.HEAD : Look.MEDIUM);
         stroke.setStyle(Paint.Style.STROKE);
         dash.setStyle(Paint.Style.STROKE);
         g.setListener(this);
@@ -176,6 +176,23 @@ final class GameView extends View implements Game.Listener {
         if (lesson == null || lesson.allows(a, t)) return true;
         note(lesson.step == Lesson.Step.WATCH ? "Önce rakipler oynasın." : "Önce: " + lesson.title());
         return false;
+    }
+
+    private boolean paused;
+
+    /** Nobody plays and no time runs while the pause screen is open. */
+    void pause(boolean on) {
+        paused = on;
+        if (!on) refresh();
+    }
+
+    private final Path platePath = new Path();
+
+    /** The ground of keys and signs: round in Keçe, a leaning plate in Karma. */
+    private void plate(Canvas c, RectF r, float rad, Paint p) {
+        if (!Look.karma) { c.drawRoundRect(r, rad, rad, p); return; }
+        Look.plate(platePath, r.left, r.top, r.right, r.bottom, Math.min(dp * 8, Math.min(r.height() * 0.3f, r.width() * 0.12f)));
+        c.drawPath(platePath, p);
     }
 
     void stop() {
@@ -241,7 +258,7 @@ final class GameView extends View implements Game.Listener {
         menuBtn.set(margin, margin, margin + H * 0.085f, margin + H * 0.085f);
         scoreBtn.set(W - margin - H * 0.26f, margin, W - margin, margin + H * 0.085f);
 
-        statusY = rack.top - btnH - margin * 1.5f;
+        statusY = rack.top - btnH - margin * 1.5f - btnH * 0.1f;
         meldArea.set(W * 0.105f, H * 0.255f, W * 0.895f, statusY - margin * 2.2f);
         float fw = ptw * 1.5f, fh = pth * 1.25f, fcy = (H * 0.25f + statusY) / 2;
         finishZone.set(W / 2 - fw / 2, fcy - fh / 2, W / 2 + fw / 2, fcy + fh / 2);
@@ -400,15 +417,15 @@ final class GameView extends View implements Game.Listener {
 
     private void drawTopBar(Canvas c) {
         // menu button
-        fill.setColor(0x26FFFFFF);
-        c.drawRoundRect(menuBtn, menuBtn.height() * 0.3f, menuBtn.height() * 0.3f, fill);
+        fill.setColor(Look.karma ? 0xB3000000 : 0x26FFFFFF);
+        plate(c, menuBtn, menuBtn.height() * 0.3f, fill);
         fill.setColor(0xFFFFFFFF);
         float cx = menuBtn.centerX(), cy = menuBtn.centerY(), lw = menuBtn.width() * 0.42f, lh = menuBtn.height() * 0.06f;
         for (int i = -1; i <= 1; i++) c.drawRoundRect(cx - lw / 2, cy + i * lh * 3.2f - lh / 2, cx + lw / 2, cy + i * lh * 3.2f + lh / 2, lh, lh, fill);
 
         // score / hand info
-        fill.setColor(0x26FFFFFF);
-        c.drawRoundRect(scoreBtn, scoreBtn.height() * 0.3f, scoreBtn.height() * 0.3f, fill);
+        fill.setColor(Look.karma ? 0xB3000000 : 0x26FFFFFF);
+        plate(c, scoreBtn, scoreBtn.height() * 0.3f, fill);
         text.setColor(0xFFFFFFFF);
         text.setTextAlign(Paint.Align.CENTER);
         String top = g.classic() ? tag != null ? tag : "Klasik" : (tag != null ? tag : g.partners ? "Eşli" : "101") + (g.doubling ? " katlamalı" : "") + " · El " + g.handNo + "/" + g.handsTotal;
@@ -435,6 +452,14 @@ final class GameView extends View implements Game.Listener {
         boolean turn = g.turn == s && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY);
         int col = TileArt.seatColor(s);
         if (turn && now >= dealUntil) {
+            if (Look.karma) { // a star turning behind who plays
+                Look.star(platePath, x + seatR * 0.1f, y + seatR * 0.1f, seatR * 1.52f, seatR * 0.8f, now % 9000 / 9000f * 360);
+                fill.setColor(Look.RED);
+                c.drawPath(platePath, fill);
+                Look.star(platePath, x, y, seatR * 1.48f, seatR * 0.78f, now % 9000 / 9000f * 360);
+                fill.setColor(0xFFF2C063);
+                c.drawPath(platePath, fill);
+            }
             // whose turn it is: a running arc; with a time limit the human's ring shows what is left
             float rr = seatR * 1.14f;
             tmp.set(x - rr, y - rr, x + rr, y + rr);
@@ -478,7 +503,7 @@ final class GameView extends View implements Game.Listener {
             float bx = s == 2 ? x + seatR * 1.35f : x - bw / 2, by = s == 2 ? y + seatR * 0.62f : ny + seatR * 0.72f;
             fill.setColor(p.pairsOpened ? 0xFF9D8DF1 : 0xFF3FB27F);
             tmp.set(bx, by, bx + bw, by + bh);
-            c.drawRoundRect(tmp, bh / 2, bh / 2, fill);
+            plate(c, tmp, bh / 2, fill);
             text.setColor(0xFF0B2E2A);
             text.setTextAlign(Paint.Align.CENTER);
             c.drawText(b, tmp.centerX(), tmp.bottom - bh * 0.27f, text);
@@ -733,7 +758,7 @@ final class GameView extends View implements Game.Listener {
         layoutMelds();
         int hot = dragging && src == Src.RACK ? meldAt(curX, curY) : -1;
         for (Panel p : panels) {
-            float rad = p.r.height() * 0.14f;
+            float rad = Look.karma ? dp * 2 : p.r.height() * 0.14f;
             int col = TileArt.seatColor(p.owner);
             fill.setColor(0x33000000);
             c.drawRoundRect(p.r, rad, rad, fill);
@@ -741,7 +766,10 @@ final class GameView extends View implements Game.Listener {
             c.drawRoundRect(p.r, rad, rad, fill);
             stroke.setColor(TileArt.withAlpha(col, 0.55f));
             stroke.setStrokeWidth(dp);
-            c.drawRoundRect(p.r, rad, rad, stroke);
+            if (Look.karma) { // a thick bar in the player's colour instead of a frame
+                fill.setColor(col);
+                c.drawRect(p.r.left, p.r.top, p.r.left + dp * 3, p.r.bottom, fill);
+            } else c.drawRoundRect(p.r, rad, rad, stroke);
         }
         for (int i = 0; i < meldTiles.size() && i < g.table.size(); i++) {
             Meld m = g.table.get(i);
@@ -868,8 +896,8 @@ final class GameView extends View implements Game.Listener {
         float vw = Math.max(text.measureText(value), text.measureText("000")); // the width stays while the number changes
         gauge.set(rack.left, statusY - h / 2, rack.left + pad * 2 + lw + vw + ow, statusY + h / 2);
         float rad = h * 0.3f, base = gauge.top + h * 0.62f;
-        fill.setColor(ready ? 0xE61F7A4D : 0x66000000);
-        c.drawRoundRect(gauge, rad, rad, fill);
+        fill.setColor(ready ? 0xE61F7A4D : Look.karma ? 0xB3000000 : 0x66000000);
+        plate(c, gauge, rad, fill);
         float x = gauge.left + pad;
         text.setTextSize(small);
         text.setColor(0xCCFFFFFF);
@@ -902,7 +930,7 @@ final class GameView extends View implements Game.Listener {
         if (about.isEmpty()) return;
         fill.setColor(0xF2FFF3DC);
         float rad = coach.height() * 0.2f;
-        c.drawRoundRect(coach, rad, rad, fill);
+        plate(c, coach, rad, fill);
         float r = coach.height() * 0.24f, x = coach.left + coach.height() * 0.42f;
         fill.setColor(0xFF1F6F5C);
         c.drawCircle(x, coach.centerY() - r * 0.3f, r, fill);
@@ -990,7 +1018,7 @@ final class GameView extends View implements Game.Listener {
             float w = text.measureText(note) + btnH * 1.7f, h = btnH * 0.74f, x = W / 2 + shake;
             tmp.set(x - w / 2, statusY - h / 2, x + w / 2, statusY + h / 2);
             fill.setColor(TileArt.withAlpha(0xFFFFF3DC, a));
-            c.drawRoundRect(tmp, h / 2, h / 2, fill);
+            plate(c, tmp, h / 2, fill);
             text.setColor(TileArt.withAlpha(0xFF2A1B08, a));
             c.drawText(note, x + btnH * 0.3f, statusY + text.getTextSize() * 0.35f, text);
             float r = h * 0.3f, ix = tmp.left + h * 0.52f;
@@ -1008,8 +1036,8 @@ final class GameView extends View implements Game.Listener {
         fitText(s, room - btnH * 0.8f, btnH * 0.36f);
         float w = text.measureText(s) + btnH * 0.8f, h = btnH * 0.62f;
         tmp.set(W / 2 - w / 2, statusY - h / 2, W / 2 + w / 2, statusY + h / 2);
-        fill.setColor(0x4D000000);
-        c.drawRoundRect(tmp, h / 2, h / 2, fill);
+        fill.setColor(Look.karma ? 0x99000000 : 0x4D000000);
+        plate(c, tmp, h / 2, fill);
         text.setColor(g.turn == 0 ? 0xFFFFFFFF : 0xB3FFFFFF);
         c.drawText(s, W / 2, statusY + btnH * 0.13f, text);
     }
@@ -1079,8 +1107,14 @@ final class GameView extends View implements Game.Listener {
         // between the top row (pile, indicator) and the melds
         float y = Math.min(H * 0.215f, meldArea.top - h * 0.55f);
         tmp.set(W / 2 - w / 2, y - h / 2, W / 2 + w / 2, y + h / 2);
+        if (Look.karma) {
+            fill.setColor(TileArt.withAlpha(0xFF000000, 0.7f * a));
+            tmp.offset(dp * 4, dp * 4);
+            plate(c, tmp, h / 2, fill);
+            tmp.offset(-dp * 4, -dp * 4);
+        }
         fill.setColor(TileArt.withAlpha(bannerColor, 0.92f * a));
-        c.drawRoundRect(tmp, h / 2, h / 2, fill);
+        plate(c, tmp, h / 2, fill);
         text.setColor(TileArt.withAlpha(0xFFFFFFFF, a));
         c.drawText(banner, W / 2, y + btnH * 0.14f, text);
     }
@@ -1127,7 +1161,7 @@ final class GameView extends View implements Game.Listener {
         for (int pass = 0; ; pass++) {
             text.setTextSize(btnText);
             total = -gap;
-            for (int i = 0; i < buttons.size(); i++) { ws[i] = text.measureText(buttons.get(i).label) + pad; total += ws[i] + gap; }
+            for (int i = 0; i < buttons.size(); i++) { ws[i] = text.measureText(Look.key(buttons.get(i).label)) * (Look.karma ? 1.12f : 1f) + pad; total += ws[i] + gap; }
             // many buttons on a narrow screen: make them smaller rather than run off the edge
             if (total <= W * 0.97f || pass > 6) break;
             btnText *= 0.9f; pad *= 0.85f; gap *= 0.85f;
@@ -1149,7 +1183,7 @@ final class GameView extends View implements Game.Listener {
         if (lesson.step == Lesson.Step.LAY) b = new Btn("Per Aç", true, this::layMelds);
         btnText = btnH * 0.42f;
         text.setTextSize(btnText);
-        float w = b == null ? 0 : text.measureText(b.label) + btnH * 1.2f, gap = b == null ? 0 : btnH * 0.35f, cw = Math.min(W * 0.62f, H * 1.25f);
+        float w = b == null ? 0 : text.measureText(Look.key(b.label)) + btnH * 1.2f, gap = b == null ? 0 : btnH * 0.35f, cw = Math.min(W * 0.62f, H * 1.25f);
         float x = W / 2 - (cw + gap + w) / 2, bottom = rack.top - margin * 0.6f;
         coach.set(x, statusY - btnH * 0.42f, x + cw, bottom);
         if (b != null) {
@@ -1172,7 +1206,7 @@ final class GameView extends View implements Game.Listener {
     /** Wooden key right of the rack with small tiles showing what it does. */
     private void drawSortButton(Canvas c, Btn b, boolean down) {
         RectF r = b.r;
-        float rad = r.height() * 0.2f, push = down ? r.height() * 0.03f : 0;
+        float rad = r.height() * (Look.karma ? 0.05f : 0.2f), push = down ? r.height() * 0.03f : 0;
         fill.setColor(0x66000000);
         tmp.set(r.left, r.top + dp * 3, r.right, r.bottom + dp * 2);
         c.drawRoundRect(tmp, rad, rad, fill);
@@ -1195,8 +1229,8 @@ final class GameView extends View implements Game.Listener {
         }
         text.setTextAlign(Paint.Align.CENTER);
         text.setColor(prefs.rack() == 1 ? 0xFF33200A : 0xFFFFF3DC); // dark on the light oak
-        fitText(b.label, r.width() * 0.88f, r.height() * 0.29f);
-        c.drawText(b.label, r.centerX(), r.bottom - r.height() * 0.12f + push, text);
+        fitText(Look.key(b.label), r.width() * 0.88f, r.height() * 0.29f);
+        c.drawText(Look.key(b.label), r.centerX(), r.bottom - r.height() * 0.12f + push, text);
     }
 
     private boolean hasOkey() { return okeys() > 0; }
@@ -1236,6 +1270,7 @@ final class GameView extends View implements Game.Listener {
     private void drawButton(Canvas c, Btn b) {
         boolean down = pressed != null && pressed.label.equals(b.label);
         if (b.label.equals(RUNS) || b.label.equals(PAIRS)) { drawSortButton(c, b, down); return; }
+        if (Look.karma) { drawKarmaButton(c, b, down); return; }
         if (b.primary) {
             fill.setColor(0x4D000000);
             tmp.set(b.r.left, b.r.top + dp * 2, b.r.right, b.r.bottom + dp * 2);
@@ -1255,6 +1290,30 @@ final class GameView extends View implements Game.Listener {
         text.setTextSize(btnText);
         text.setColor(b.primary ? 0xFF1C1408 : 0xFFFFFFFF);
         c.drawText(b.label, b.r.centerX(), b.r.centerY() + btnH * 0.13f, text);
+    }
+
+    /** A dark plate; what matters most is gold with a red one under it, and lights up when pressed. */
+    private void drawKarmaButton(Canvas c, Btn b, boolean down) {
+        if (b.primary) {
+            tmp.set(b.r);
+            tmp.offset(dp * 4, dp * 4);
+            fill.setColor(Look.RED);
+            plate(c, tmp, 0, fill);
+        }
+        if (b.primary && !down) {
+            c.save();
+            c.translate(0, b.r.top - (rack.top - btnH - margin * 0.5f)); // the shading was made for the usual row
+            tmp.set(b.r.left, rack.top - btnH - margin * 0.5f, b.r.right, rack.top - margin * 0.5f);
+            plate(c, tmp, 0, goldFill);
+            c.restore();
+        } else {
+            fill.setColor(down ? b.primary ? Look.CREAM : 0xFFF2C063 : 0xCC04110F);
+            plate(c, b.r, 0, fill);
+        }
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTextSize(btnText * 1.12f);
+        text.setColor(b.primary || down ? Look.INK : 0xFFFFFFFF);
+        c.drawText(Look.key(b.label), b.r.centerX(), b.r.centerY() + btnText * 0.4f, text);
     }
 
     // ------------------------------------------------------------------ actions
@@ -1450,7 +1509,7 @@ final class GameView extends View implements Game.Listener {
             if (timing()) {
                 int turn = g.handNo * 1000 + g.turnCount;
                 if (turn != timedTurn) { timedTurn = turn; turnLeft = turnLimit; }
-                else if (hasWindowFocus()) {
+                else if (hasWindowFocus() && !paused) {
                     long before = turnLeft;
                     turnLeft -= Math.min(passed, 500);
                     if (turnLeft <= 5000 && turnLeft > 0 && before / 1000 != turnLeft / 1000) { haptic(); sounds.tick(); }
@@ -1477,7 +1536,7 @@ final class GameView extends View implements Game.Listener {
 
     private final Runnable botStep = new Runnable() {
         @Override public void run() {
-            if (g.phase != Game.Phase.DRAW && g.phase != Game.Phase.PLAY) return;
+            if (paused || g.phase != Game.Phase.DRAW && g.phase != Game.Phase.PLAY) return;
             int p = g.turn;
             // demo "101el": hand over to the human as soon as seat 0 has opened
             if (p == 0 && autoplay && handOverWhenOpened && g.players[0].opened && g.phase == Game.Phase.PLAY) {
@@ -1495,7 +1554,7 @@ final class GameView extends View implements Game.Listener {
 
     private void pump() {
         handler.removeCallbacks(botStep);
-        if ((g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY) && (g.turn != 0 || autoplay))
+        if (!paused && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY) && (g.turn != 0 || autoplay))
             handler.postDelayed(botStep, Math.max(0, dealUntil - SystemClock.uptimeMillis()) + (autoplay ? 120 : g.phase == Game.Phase.DRAW ? 600 : 750));
     }
 

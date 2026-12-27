@@ -117,12 +117,22 @@
 | ⏱️ **Hamle süresi** | İsteğe bağlı 15 / 30 / 60 sn; süre dolunca taş senin yerine çekilip atılır |
 | 📊 **El sonu ve istatistik** | Kazanan, sayarak artan puanlar, kazanınca konfeti; oyun türüne göre kazanma yüzdesi, en yüksek açılış, galibiyet serisi |
 | 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 15 madalya, ilerleme çubuklarıyla |
+| 🎭 **İki arayüz** | Ayarlardan seçilir. **Keçe**: sakin, yuvarlak hatlı. **Karma**: eğik şeritler, iri dar yazılar, altın ve kırmızı kenarlar; menüden masaya her ekran buna göre çizilir |
+| ⏸️ **Duraklatma ekranı** | Soldan eğik kenarlı keçe panel iner, sağda masa bulanıklaşır. Botlar ve süre gerçekten durur; ses, uğultu ve müzik buradan da ayarlanır |
 | 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur. Menü, uyarı, kazanma ve kaybetme sesleri kahvehane fasılı; kazanma ezgisi ayarlardan seçilir (Roman havası, oyun havası, karışık). Arkada kahvehane uğultusu ve sakin bir fasıl müziği; ikisinin sesi ayrı ayarlanır. Ses ve titreşim ayrı ayrı kapatılabilir |
 | 🔄 **Otomatik güncelleme** | Yeni sürümü kendisi indirir, doğrular ve kurar |
 
 <p align="center">
   <img src="docs/puan-tablosu.png" width="49%" alt="El sonu kartı">
   <img src="docs/basarimlar.png" width="49%" alt="Başarımlar">
+</p>
+<p align="center">
+  <img src="docs/karma-menu.png" width="49%" alt="Karma arayüzü: ana menü">
+  <img src="docs/karma-masa.png" width="49%" alt="Karma arayüzü: masa">
+</p>
+<p align="center">
+  <img src="docs/durdurma-kece.png" width="49%" alt="Keçe duraklatma ekranı">
+  <img src="docs/durdurma-karma.png" width="49%" alt="Karma duraklatma ekranı">
 </p>
 <p align="center">
   <img src="docs/koyu-tema.png" width="720" alt="Ahşap masa, meşe ıstaka, koyu taşlar">
@@ -178,6 +188,9 @@ app/src/main/java/io/github/toprakesen/okey/
 ├── GameView.java    Masa: çizim, animasyon, sürükle-bırak
 ├── TileArt.java     Taş çizimi
 ├── MenuArt.java     Menü ve ayarlar çizimleri
+├── Look.java        İki arayüz (Keçe, Karma) ve ortak çizimleri
+├── Slant.java       Eğik kenarlı ekran: KecePause ve KarmaMenu bunun üstüne kurulu
+├── Marks.java       Simgeli küçük taşlar
 ├── AvatarArt.java   Yüzler (rakipler ve seçilebilenler)
 ├── Textures.java    Kumaş, ahşap damarı, ıstaka
 ├── Fx.java          Konfeti, madalya, halka gibi küçük çizimler

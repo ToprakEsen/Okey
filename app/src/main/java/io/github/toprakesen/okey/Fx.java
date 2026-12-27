@@ -174,13 +174,14 @@ final class Fx {
                 for (int t = 0; t < tables; t++) {
                     float cy = head + slot * (t + 0.5f);
                     r.set(x0, cy - bh / 2, x0 + cw, cy + bh / 2);
-                    p.setColor(0x59000000);
-                    c.drawRoundRect(r, bh * 0.2f, bh * 0.2f, p);
+                    float round = Look.karma ? 0 : bh * 0.2f;
+                    p.setColor(Look.karma ? 0xE604110F : 0x59000000);
+                    c.drawRoundRect(r, round, round, p);
                     boolean live = cup.running() && cup.round == k && t == 0;
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(live ? h * 0.008f : h * 0.004f);
                     p.setColor(live ? GOLD : 0x33FFFFFF);
-                    c.drawRoundRect(r, bh * 0.2f, bh * 0.2f, p);
+                    c.drawRoundRect(r, round, round, p);
                     // on to the next round: two tables meet in one
                     float nx = x0 + cw + gap, ny = head + (h - head) / Math.max(1, tables / 2) * ((k == 2 ? 0 : t / 2) + 0.5f);
                     p.setStrokeWidth(h * 0.005f);

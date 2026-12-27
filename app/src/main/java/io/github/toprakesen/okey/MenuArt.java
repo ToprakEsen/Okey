@@ -31,6 +31,29 @@ final class MenuArt {
 
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) { shade(w, h); }
 
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+
+        /** Karma: a dark cut with a gold and a red edge, and a big pale star. */
+        private void slashes(Canvas c, float w, float h) {
+            p.setColor(0x0FFFFFFF);
+            Look.star(path, w * 0.3f, h * 0.55f, h * 0.62f, h * 0.26f, 14);
+            c.drawPath(path, p);
+            float x = w * 0.7f, d = h * 0.37f;
+            int[] col = {Look.RED, 0xFFE8B04B, 0xFF000000 | Look.dark(theme)};
+            float[] off = {0, h * 0.02f, h * 0.034f};
+            for (int i = 0; i < 3; i++) {
+                path.reset();
+                path.moveTo(x + off[i], 0);
+                path.lineTo(w, 0);
+                path.lineTo(w, h);
+                path.lineTo(x + d + off[i], h);
+                path.close();
+                p.setColor(col[i]);
+                c.drawPath(path, p);
+            }
+        }
+
         private void shade(int w, int h) {
             if (w == 0 || h == 0) return;
             scene = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
@@ -40,6 +63,7 @@ final class MenuArt {
         @Override protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
             if (scene != null) c.drawBitmap(scene, 0, 0, copy);
+            if (Look.karma) { slashes(c, w, h); return; }
             for (float[] t : TILES) {
                 float th = h * t[2], tw = th / 1.36f, x = w * t[0], y = h * t[1];
                 c.save();

@@ -30,6 +30,10 @@ final class Prefs {
     boolean okeyPenalty() { return sp.getBoolean("okeyPenalty", false); }
     void okeyPenalty(boolean v) { sp.edit().putBoolean("okeyPenalty", v).apply(); }
 
+    /** Index into Look.NAMES. */
+    int look() { return sp.getInt("look", 0); }
+    void look(int v) { sp.edit().putInt("look", v).apply(); }
+
     /** Index into Themes. */
     int theme() { return sp.getInt("theme", 0); }
     void theme(int v) { sp.edit().putInt("theme", v).apply(); }
