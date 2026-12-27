@@ -380,8 +380,8 @@ final class SkinMaske extends Skin {
             blade(-118, -110, 236, 220, 12, 8); fill(PAPER);
             save();
             clip();
-            star(70, -60, 92, .5, time() * .2, 5); fill(RED);
-            moon(76, -62, 24, PAPER);
+            star(74, -70, 52, .6, time() * .2, 5); fill(RED);
+            moon(76, -71, 18, PAPER);
             poly(-130, 54, 130, 42, 130, 120, -130, 120); fill(INKY);
             restore();
             cut(DD, -106, 26, 108, LEFT, 11, 0, NOW, 142);
@@ -543,10 +543,10 @@ final class SkinMaske extends Skin {
         });
         if (who >= 0) part(en(3, t), -200, 0, () -> {
             poly(x0 - 10, 424, 420, 396, 408, 496, x0 - 10, 512); fill(INKY);
-            cut(res.table ? res.total[who] : res.delta[who], 212, 490, 90, MID, 13, -.05, NOW, 330);
+            cut(prize(), 212, 490, 90, MID, 13, -.05, NOW, 330);
         });
         cut(res.head, 506, 84, 62, LEFT, 8, -.02, t - .2, 640);
-        part(en(3, t), 60, 0, () -> txt(res.detail.isEmpty() ? where() : where() + " · " + res.detail, 516, 128, 18, ROSE, LEFT, COND, 652));
+        part(en(3, t), 60, 0, () -> two(res.detail.isEmpty() ? where() : where() + " · " + res.detail, 516, 128, 18, ROSE, COND, 652));
         double step = strip() ? 59 : 72, h = strip() ? 51 : 62;
         for (int i = 0; i < 4; i++) {
             int s = res.order[i], j = i;

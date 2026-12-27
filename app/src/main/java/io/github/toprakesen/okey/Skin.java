@@ -226,6 +226,8 @@ abstract class Skin extends Ink {
     /** End screens: where it was, with the teams' points; whom to show large (-1 = nobody); are there tiles to show. */
     String where() { return res.teams == null ? res.sub : res.sub + " · " + res.teams; }
     int best() { return res.table ? res.order[0] : res.winner; }
+    /** The large number beside best(): what the hand brought; its points where a winner gets nothing for it. */
+    String prize() { return res.table || res.unit.equals("puan") ? res.total[best()] : res.delta[best()]; }
     boolean strip() { return res.hand != null && !res.hand.isEmpty(); }
 
     // ------------------------------------------------------------------ keys and movement of the screens

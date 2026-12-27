@@ -8,7 +8,7 @@
 [![İndir](https://img.shields.io/badge/İndir-Okey.apk-E8B04B?style=for-the-badge&logo=android&logoColor=white)](https://raw.githubusercontent.com/ToprakEsen/Okey/main/apk/Okey.apk)
 [![Son sürüm](https://img.shields.io/github/v/release/ToprakEsen/Okey-releases?style=for-the-badge&label=s%C3%BCr%C3%BCm&color=11463F)](https://github.com/ToprakEsen/Okey-releases/releases/latest)
 ![Android 8+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)
-![Boyut](https://img.shields.io/badge/boyut-140%20KB-555?style=for-the-badge)
+![Boyut](https://img.shields.io/badge/boyut-2%20MB-555?style=for-the-badge)
 
 <img src="docs/menu.png" width="720" alt="Ana menü">
 
@@ -113,32 +113,41 @@
 | 🤖 **Üç seviye rakip** | Kolay, Orta, Zor: botlar elini her hamlede baştan değerlendirir |
 | 💬 **Avatarlar ve tepkiler** | Kendi yüzünü on avatardan seç; rakipler açınca, ceza yiyince, bitirince konuşur (kapatılabilir) |
 | ✨ **Canlı masa** | El başında taşlar karıştırılıp dağıtılır, sürüklenen taş eğilir, gelen okey parıldar, sırası gelenin avatarında halka döner |
-| 🎨 **Temalar** | Masa: yeşil, lacivert, bordo, ahşap · Istaka: ceviz, meşe, siyah · Taş: fildişi, beyaz, koyu; istersen büyük rakamlı |
+| 🎨 **Masa ve taşlar** | Masa: yeşil, lacivert, bordo, ahşap · Istaka: ceviz, meşe, siyah (Kahvehane ve Keçe'de) · Taş: fildişi, beyaz, koyu; istersen büyük rakamlı |
 | ⏱️ **Hamle süresi** | İsteğe bağlı 15 / 30 / 60 sn; süre dolunca taş senin yerine çekilip atılır |
 | 📊 **El sonu ve istatistik** | Kazanan, sayarak artan puanlar, kazanınca konfeti; oyun türüne göre kazanma yüzdesi, en yüksek açılış, galibiyet serisi |
 | 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 15 madalya, ilerleme çubuklarıyla |
-| 🎭 **İki arayüz** | Ayarlardan seçilir. **Keçe**: sakin, yuvarlak hatlı. **Karma**: eğik şeritler, iri dar yazılar, altın ve kırmızı kenarlar; menüden masaya her ekran buna göre çizilir |
-| 💡 **Canlı ana menü** | Keçe'de açılışta lamba yanar, taşlar ıstakaya dağıtılıp OKEY yazar; arada 7-8-9-okey serisine döner, çayın dumanı tüter. Seçilen oyunun kartı büyüyüp masaya dönüşür. Telefonun animasyonları kapalıysa menü durağandır |
-| ⚙️ **Ayarlar** | Keçe'de soldan eğik panel iner, seçenekler dört taş sekmede: Oyuncu, Oyun, Görünüm, Ses. Sağdaki masa seçtiğin rengi, ıstakayı, taşları ve avatarı anında gösterir |
-| ⏸️ **Duraklatma ekranı** | Soldan eğik kenarlı keçe panel iner, sağda masa bulanıklaşır. Botlar ve süre gerçekten durur; ses, uğultu ve müzik buradan da ayarlanır |
+| 🎭 **Altı tema** | Kahvehane, Keçe, Tuhaf, Çini, Şerit, Maske. Her birinin menüsü, masası, ayarları, duraklatma ve el sonu ekranı, Seri/Çift Diz tuşları kendine özgü; ayarlardan değişir |
+| 👋 **Tema tanıtımı** | İlk açılışta temalar kaydırılarak gezilir; masa, ana menü ve duraklatma ekranı gösterilir, beğendiğinle başlarsın |
+| ⚙️ **Ayarlar** | Oyuncu, Oyun, Görünüm, Ses: her tema kendi biçiminde gösterir (Kahvehane'de bir defter, Maske'de kadife oda) |
+| ⏸️ **Duraklatma ekranı** | Botlar ve süre gerçekten durur; masa arkada bulanıklaşır. Ses, uğultu ve müzik buradan da ayarlanır |
 | 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur. Menü, uyarı, kazanma ve kaybetme sesleri kahvehane fasılı; kazanma ezgisi ayarlardan seçilir (Roman havası, oyun havası, karışık). Arkada kahvehane uğultusu ve sakin bir fasıl müziği; ikisinin sesi ayrı ayarlanır. Ses ve titreşim ayrı ayrı kapatılabilir |
 | 🔄 **Otomatik güncelleme** | Yeni sürümü kendisi indirir, doğrular ve kurar |
 
 <p align="center">
-  <img src="docs/puan-tablosu.png" width="49%" alt="El sonu kartı">
-  <img src="docs/basarimlar.png" width="49%" alt="Başarımlar">
+  <img src="docs/puan-tablosu.png" width="49%" alt="Kahvehane: el sonu hesap kâğıdı">
+  <img src="docs/basarimlar.png" width="49%" alt="Maske: istatistik ve başarımlar">
+</p>
+
+### Temalar
+
+Kahvehane ana temadır; öbür beşi:
+
+<p align="center">
+  <img src="docs/tema-kece.png" width="49%" alt="Keçe teması">
+  <img src="docs/tema-tuhaf.png" width="49%" alt="Tuhaf teması">
 </p>
 <p align="center">
-  <img src="docs/karma-menu.png" width="49%" alt="Karma arayüzü: ana menü">
-  <img src="docs/karma-masa.png" width="49%" alt="Karma arayüzü: masa">
+  <img src="docs/tema-cini.png" width="49%" alt="Çini teması">
+  <img src="docs/tema-serit.png" width="49%" alt="Şerit teması">
 </p>
 <p align="center">
-  <img src="docs/ayarlar-kece.png" width="49%" alt="Keçe ayarlar ekranı">
-  <img src="docs/durdurma-kece.png" width="49%" alt="Keçe duraklatma ekranı">
-  <img src="docs/durdurma-karma.png" width="49%" alt="Karma duraklatma ekranı">
+  <img src="docs/tema-maske.png" width="49%" alt="Maske teması">
+  <img src="docs/tanitim.png" width="49%" alt="İlk açılıştaki tema tanıtımı">
 </p>
 <p align="center">
-  <img src="docs/koyu-tema.png" width="720" alt="Ahşap masa, meşe ıstaka, koyu taşlar">
+  <img src="docs/ayarlar-kahve.png" width="49%" alt="Kahvehane: ayarlar defteri">
+  <img src="docs/durdurma-kece.png" width="49%" alt="Keçe: duraklatma ekranı">
 </p>
 
 ## Otomatik güncelleme
@@ -191,10 +200,13 @@ app/src/main/java/io/github/toprakesen/okey/
 ├── GameView.java    Masa: çizim, animasyon, sürükle-bırak
 ├── TileArt.java     Taş çizimi
 ├── MenuArt.java     Menü ve ayarlar çizimleri
+├── Ink.java         Temaların çizim dili (1200×540 sahne)
+├── Skin.java        Tema temeli; SkinKahve, SkinKece, SkinTuhaf, SkinCini, SkinSerit, SkinMaske bunu doldurur
+├── SkinView.java    Temanın menü, ayarlar, duraklatma ve el sonu ekranı
+├── MeetView.java    İlk açılıştaki tema tanıtımı
 ├── KeceSettings.java  Keçe'nin eğik panelli ayarları
 ├── KeceMenu.java    Keçe'nin hareketli ana menüsü
-├── Look.java        İki arayüz (Keçe, Karma) ve ortak çizimleri
-├── Slant.java       Eğik kenarlı ekran: KecePause ve KarmaMenu bunun üstüne kurulu
+├── Look.java        Ortak pencere ve düğme çizimleri
 ├── Marks.java       Simgeli küçük taşlar
 ├── AvatarArt.java   Yüzler (rakipler ve seçilebilenler)
 ├── Textures.java    Kumaş, ahşap damarı, ıstaka

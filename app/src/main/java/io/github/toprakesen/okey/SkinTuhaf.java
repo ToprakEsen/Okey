@@ -462,7 +462,7 @@ final class SkinTuhaf extends Skin {
         part(en(0, t), -160, 0, () -> pan(20, 18, 404, 502, 0, 0xFFFFCF1F, 0xFFF0282F, false, white(.4), () -> {
             aura(222, 136, 92, PINK);
             if (who >= 0) person(222, 136, 86, who, INKY, CREAM); else jt("?", 222, 196, 160, WHITE);
-            if (who >= 0) jt(res.table ? res.total[who] : res.delta[who], 222, 284, 64, WHITE, MID, -.05, PINK, .2, FAT, 0);
+            if (who >= 0) jt(prize(), 222, 284, 64, WHITE, MID, -.05, PINK, .2, FAT, 0);
             radar(222, 404, 70, 4, 3, 2, 4, 4, 3);
         }));
         rumble(VIOLET, 56, 86, 52, -.2, 388, 100, 58, .2, 70, 330, 38, -.1, 384, 330, 38, .15);

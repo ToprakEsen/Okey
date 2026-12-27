@@ -279,7 +279,7 @@ final class SkinKece extends Skin {
             person(980, 210, 88, who);
             ring(980, 210, 100, 1, glow, 4, 0);
             trophy(1050, 284, 66);
-            txt(res.table ? res.total[who] : res.delta[who], 980, 376, 50, SUN, MID, MED);
+            txt(prize(), 980, 376, 50, SUN, MID, MED);
         } else trophy(980, 220, 150, 0xFF8FA8A1, 0xFF6D857E, 0xFF4B5E59);
         middle(res.detail, 985, 418, 17, 0xFFDFE9E5, SANS, 390);
         strip(806, 1184, 484, 34);

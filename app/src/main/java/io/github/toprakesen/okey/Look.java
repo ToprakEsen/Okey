@@ -30,6 +30,8 @@ final class Look {
     private static final int[][] KEYS = {{0xFFF3D58A, 0xFFC08F38, 0xFF2D1A05, 0}, {0xFFF6CF7C, 0xFFD99A33, 0xFF1C1408, 0}, {0xFFFFE95E, 0xFFFFB800, 0xFF12061F, 0xFFFF2F86},
             {0xFFDD4A38, 0xFFC5301F, 0xFFFFFFFF, 0}, {0xFFF0C56F, 0xFFF0C56F, 0xFF201602, 0}, {0xFFE4001B, 0xFFC90018, 0xFFFFFFFF, 0xFFFDFCF8}};
     static int[] key() { return KEYS[skin]; }
+    /** The dark ground of slanted cards and keys. */
+    static int ink(int alpha) { return alpha << 24 | (skin == Skin.TUHAF ? 0x12061F : 0x0B0B0D); }
 
     static final Typeface HEAD = Typeface.create("sans-serif-condensed", Typeface.BOLD);
     static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);

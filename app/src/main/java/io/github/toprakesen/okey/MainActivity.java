@@ -464,7 +464,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             t.setBackground(primary ? surface(Look.key()[0], Look.key()[1], 21, 0x66FFFFFF) : surface(0x33FFFFFF, 0x1FFFFFFF, 21, 0x40FFFFFF));
             return;
         }
-        Drawable d = primary ? new Look.Slab(Look.key()[0], Look.key()[1], px(11), Look.key()[3], px(4), 0, 0) : new Look.Slab(0xCC04110F, 0xCC04110F, px(11), 0, 0, 0x33FFFFFF, dp);
+        Drawable d = primary ? new Look.Slab(Look.key()[0], Look.key()[1], px(11), Look.key()[3], px(4), 0, 0) : new Look.Slab(Look.ink(0xCC), Look.ink(0xCC), px(11), 0, 0, 0x33FFFFFF, dp);
         t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x59FFFFFF), d, null));
         t.setPadding(0, 0, primary ? px(4) : 0, primary ? px(4) : 0);
     }
@@ -1316,7 +1316,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         g.setStroke(px(1), 0x1FFFFFFF);
         c.setBackground(g);
         if (Look.slanted) {
-            c.setBackground(new Look.Slab(0xF0061512, 0xF004110F, px(14), 0, 0, 0, 0));
+            c.setBackground(new Look.Slab(Look.ink(0xE0), Look.ink(0xF0), px(14), 0, 0, 0, 0));
             c.setPadding(px(26), px(14), px(26), px(18));
         }
         TextView t = title(name, 12, Look.slanted ? Look.key()[2] : 0xFFE8B04B);

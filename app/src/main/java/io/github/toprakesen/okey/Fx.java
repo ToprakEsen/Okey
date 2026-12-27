@@ -175,7 +175,7 @@ final class Fx {
                     float cy = head + slot * (t + 0.5f);
                     r.set(x0, cy - bh / 2, x0 + cw, cy + bh / 2);
                     float round = Look.slanted ? 0 : bh * 0.2f;
-                    p.setColor(Look.slanted ? 0xE604110F : 0x59000000);
+                    p.setColor(Look.slanted ? Look.ink(0xE6) : 0x59000000);
                     c.drawRoundRect(r, round, round, p);
                     boolean live = cup.running() && cup.round == k && t == 0;
                     p.setStyle(Paint.Style.STROKE);

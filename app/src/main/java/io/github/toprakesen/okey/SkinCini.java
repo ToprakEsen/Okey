@@ -49,7 +49,7 @@ final class SkinCini extends Skin {
     private void star8(double x, double y, double r) { star(x, y, r, .77, 0, 8); }
 
     private void arch(double x, double w, double h) {
-        double top = y0 - 4, a = x - w / 2, z = x + w / 2;
+        double top = y0 < -6 ? 0 : y0 - 4, a = x - w / 2, z = x + w / 2;
         p.rewind();
         m(a, top); l(a, h * .42);
         b(a, h * .8, x - w * .36, h * .86, x - w * .24, h * .86); b(x - w * .1, h * .87, x - w * .04, h * .93, x, h * 1.06);
@@ -121,6 +121,7 @@ final class SkinCini extends Skin {
             arch(x, w - 9, 73); fill(MILK);
             arch(x, w - 17, 68); stroke(COB, 1.3);
         }
+        if (y0 < -6) { box(x0 - 2, -6, x1 - x0 + 4, 7, MILK); box(x0 - 2, -3, x1 - x0 + 4, 4, TUR); }
         for (int x : new int[]{222, 497, 747, 1000}) tulip(x, 24, 1, Math.PI, 0xFFE8604E, 0xFF7FD0CF);
         shade(142, 352, 916, 180, 20, .2, 4);
         rr(142, 352, 916, 180, 20); fill(MILK);
@@ -272,10 +273,10 @@ final class SkinCini extends Skin {
                 star8(x, y, 100); fill(MILK);
                 star8(x, y, 91); stroke(k == 1 ? COR : TUR, 4);
                 star8(x, y, 83); stroke(COB, 1.4);
-                if (k == 1) trophy(x, y - 26 - (hit ? 4 : 0), 52);
-                else { txt(DD, x, y - 8, 50, COR, MID, SERIF); txt(MM, x, y + 10, 15, SOFT, MID, BOLD); }
-                txt(o.name, x, y + 31, 21, COB, MID, BOLD);
-                middle(o.about, x, y + 46, 12.5, SOFT, MED, 90);
+                if (k == 1) trophy(x, y - 36 - (hit ? 4 : 0), 50);
+                else { txt(DD, x, y - 20, 48, COR, MID, SERIF); txt(MM, x, y - 3, 15, SOFT, MID, BOLD); }
+                txt(o.name, x, y + 19, 21, COB, MID, BOLD);
+                middle(o.about, x, y + 34, 13, SOFT, MED, 90);
             });
         }
         part(en(6, t), 0, 20, () -> pill(420, 392, 360, 50, main().about.isEmpty() ? main().name : main().name + " · " + main().about, main().act, true, 20));
@@ -284,7 +285,7 @@ final class SkinCini extends Skin {
             double x = 204 + i * 202;
             part(en(7 + i, t), 0, 20, () -> pill(x, 474, 186, 50, o.name, o.act, false, 20));
         }
-        footer(1190, y1 > 560 ? y1 - 10 : 20, RIGHT, SKY);
+        footer(1190, y1 > 560 ? y1 - 10 : 20, RIGHT, y1 > 560 ? SOFT : SKY);
     }
 
     @Override void settings(double t) {
@@ -368,7 +369,7 @@ final class SkinCini extends Skin {
         if (who >= 0) {
             person(0, -24, 66, who, COR, IN);
             txt(name[who], 0, 72, 28, COB, MID, BOLD, 170);
-            txt(res.table ? res.total[who] : res.delta[who], 0, 102, 26, COR, MID, BOLD);
+            txt(prize(), 0, 102, 26, COR, MID, BOLD);
         } else { rosette(0, -20, 60, COB, COR, MILK); txt("Kazanan yok", 0, 78, 24, COB, MID, BOLD); }
         restore();
         part(en(3, t), 0, 20, () -> middle(res.detail, 270, 494, 16.5, 0xFFE4F0F6, MED, 500));
@@ -398,6 +399,6 @@ final class SkinCini extends Skin {
             if (three) pill(974, 446, 166, 60, res.more.name, res.more.act, false, 21);
         });
         if (res.mine) confetti(270, 200, t - .4, COR, TUR, MILK, 0xFF7FB0E8);
-        medals(t, 840, 0, 620);
+        medals(t, 270, 436, 440);
     }
 }
