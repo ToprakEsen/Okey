@@ -30,13 +30,15 @@ final class Prefs {
     boolean okeyPenalty() { return sp.getBoolean("okeyPenalty", false); }
     void okeyPenalty(boolean v) { sp.edit().putBoolean("okeyPenalty", v).apply(); }
 
-    /** The theme, index into Skin.NAMES. Who played before there were six of them keeps theirs; new players begin with Kahvehane. */
+    /** The theme, index into Skin.NAMES. Who played before there were many of them keeps theirs; new players begin with Kahvehane. */
     int skin() {
-        if (sp.contains("skin")) return sp.getInt("skin", 0);
+        if (sp.contains("masa")) return sp.getInt("masa", 0);
+        // the order of 1.12, without Otağ and with Tuhaf in the third place
+        if (sp.contains("skin")) return new int[]{Skin.KAHVE, Skin.KECE, Skin.TUHAF, Skin.CINI, Skin.SERIT, Skin.MASKE}[Math.max(0, Math.min(5, sp.getInt("skin", 0)))];
         if (sp.contains("look")) return sp.getInt("look", 0) == 1 ? Skin.MASKE : Skin.KECE;
         return played() ? Skin.KECE : Skin.KAHVE;
     }
-    void skin(int v) { sp.edit().putInt("skin", v).apply(); }
+    void skin(int v) { sp.edit().putInt("masa", v).apply(); }
 
     /** The app was used here before the themes came. */
     boolean played() { return sp.contains("lessonOffered"); }

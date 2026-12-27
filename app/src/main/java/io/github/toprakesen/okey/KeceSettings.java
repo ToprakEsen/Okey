@@ -667,6 +667,8 @@ final class KeceSettings extends ViewGroup {
         /** Drawn faintly while it has no effect. */
         void faint(boolean on) { faint = on ? 0.4f : 1; invalidate(); }
 
+        @Override float from() { return names.length > 6 ? 104 : 210; }
+
         @Override protected void onLayout(boolean changed, int l, int t, int right, int b) {
             float w = (wide() - from()) / keys.length;
             for (int i = 0; i < keys.length; i++) put(keys[i], from() + i * w, 0, from() + (i + 1) * w, high());
@@ -683,9 +685,13 @@ final class KeceSettings extends ViewGroup {
             m.fill.setColor(TileArt.withAlpha(0xFFEDBB5C, faint));
             c.drawRoundRect(from() + pos * w, y + 18, from() + (pos + 1) * w, y + 22, 2, 2, m.fill);
             m.text.setTextAlign(Paint.Align.CENTER);
+            float size = 19; // the same for all of them
+            m.text.setTypeface(Look.MEDIUM);
+            m.text.setTextSize(19);
+            for (String s : names) size = Math.min(size, 19 * (w - 8) / m.text.measureText(s));
             for (int i = 0; i < names.length; i++) {
                 boolean on = i == sel;
-                fit(c, names[i], from() + (i + 0.5f) * w, y + 6, 19, on ? Look.MEDIUM : Typeface.DEFAULT, TileArt.withAlpha(on ? 0xFFF8D68F : keys[i].isPressed() ? 0xFFFFFFFF : SOFT, faint), w - 8);
+                fit(c, names[i], from() + (i + 0.5f) * w, y + 6, size, on ? Look.MEDIUM : Typeface.DEFAULT, TileArt.withAlpha(on ? 0xFFF8D68F : keys[i].isPressed() ? 0xFFFFFFFF : SOFT, faint), w - 8);
             }
             m.text.setTextAlign(Paint.Align.LEFT);
         }

@@ -337,7 +337,7 @@ class Ink {
 
     private static BitmapShader felt, dots;
 
-    private static BitmapShader repeat(Bitmap b) {
+    static BitmapShader repeat(Bitmap b) {
         BitmapShader s = new BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
         Matrix m = new Matrix();
         m.setScale(.5f, .5f);

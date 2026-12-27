@@ -468,7 +468,7 @@ final class GameView extends View implements Game.Listener {
             dash.setPathEffect(new DashPathEffect(new float[]{dp * 5, dp * 4}, 0));
             c.drawRoundRect(stockRect, ptw * 0.13f, ptw * 0.13f, dash);
         }
-        skin.txt(n + " taş", stockRect.centerX(), stockRect.bottom + (skin.lanes ? 24 : 16), skin.lanes ? 16 : 14, 0xFFE6EFEC, Ink.MID, Ink.MED);
+        skin.txt(n + " taş", stockRect.centerX(), stockRect.bottom + (skin.lanes ? 24 : 16), skin.lanes ? 16 : 14, TileArt.withAlpha(skin.ink, 0.92f), Ink.MID, Ink.MED);
         if (g.indicator != null) {
             // the indicator is turned over once the tiles are on the pile
             float k = Math.min(1f, (now - shuffleEnd) / 380f);
@@ -527,8 +527,8 @@ final class GameView extends View implements Game.Listener {
         boolean hot = dragging && src == Src.RACK && finishZone.contains(curX, curY);
         skin.pocket(finishZone.centerX(), finishZone.centerY(), 58, "");
         if (hot) glow(c, finishZone, 1);
-        skin.txt("Bitir", finishZone.centerX(), finishZone.centerY() + 6, 18, hot || finishTile != null ? skin.glow : 0xFFFFFFFF, Ink.MID, Ink.MED);
-        skin.txt("Elin bitince son taşı buraya bırak", finishZone.centerX(), finishZone.bottom + 32, 16, 0xB8FFFFFF);
+        skin.txt("Bitir", finishZone.centerX(), finishZone.centerY() + 6, 18, hot || finishTile != null ? skin.glow : skin.ink, Ink.MID, Ink.MED);
+        skin.txt("Elin bitince son taşı buraya bırak", finishZone.centerX(), finishZone.bottom + 32, 16, TileArt.withAlpha(skin.ink, 0.75f));
     }
 
     /** Where each tile on the table is drawn (tile id), and the melds in the order they lie there. */
@@ -1332,7 +1332,9 @@ final class GameView extends View implements Game.Listener {
         if (e.player == 0) {
             String deed = e.type == Game.EvType.OPEN ? "ac" : e.type == Game.EvType.ADD ? "ek" : e.type == Game.EvType.DISCARD ? "at" : null;
             double at = SystemClock.uptimeMillis() / 1000.0;
-            if (deed != null && !(deed.equals("ek") && skin.deed.equals("ek") && at - skin.noteAt < .4)) { skin.deed = deed; skin.noteAt = at; }
+            // a tile thrown right afterwards does not cut the bigger scenes short
+            boolean busy = deed != null && (deed.equals("ek") && skin.deed.equals("ek") && at - skin.noteAt < .4 || deed.equals("at") && !skin.deed.equals("at") && at - skin.noteAt < 1.5);
+            if (deed != null && !busy) { skin.deed = deed; skin.noteAt = at; }
         }
         switch (e.type) {
             case DEAL:

@@ -21,19 +21,20 @@ import io.github.toprakesen.okey.game.Tile;
  * main menu, settings, pause and end screens (shown by SkinView). Subclasses only draw.
  */
 abstract class Skin extends Ink {
-    static final int KAHVE = 0, KECE = 1, TUHAF = 2, CINI = 3, SERIT = 4, MASKE = 5;
-    static final String[] NAMES = {"Kahve", "Keçe", "Tuhaf", "Çini", "Şerit", "Maske"};
+    static final int KAHVE = 0, KECE = 1, OTAG = 2, CINI = 3, SERIT = 4, TUHAF = 5, MASKE = 6;
+    static final String[] NAMES = {"Kahve", "Keçe", "Otağ", "Çini", "Şerit", "Tuhaf", "Maske"};
     /** Name and description on the introduction. */
     static final String[][] ABOUT = {
             {"Kahvehane", "Ahşap masa, pirinç tuşlar, tüten çay. Skor kâğıda elle yazılır."},
             {"Keçe", "Koyu keçe, lamba ışığı, ince altın çizgiler. Sakin ve şık."},
-            {"Tuhaf", "Manga sayfası gibi paneller, renk değiştiren masa. En çılgını."},
+            {"Otağ", "Kilim dokuması, koçboynuzu, tuğlar, bozkırda koşan atlılar."},
             {"Çini", "Kobalt mavisi, laleler, turkuaz ıstaka. İznik çinilerinden."},
             {"Şerit", "Süs yok, her oyuncuya ayrı bir sütun. En sade ve en okunaklısı."},
+            {"Tuhaf", "Manga panelleri, arkanda dikilen bir hayalet, yumruk yağmuru, duran zaman."},
             {"Maske", "Kesik harfler, maskeler, kırmızı ve siyah. Kalpleri değil, eli çal."}};
     /** The cloth of cards and pages: top, middle, bottom. */
-    private static final int[][] CLOTH = {{0xFF4A2C15, 0xFF3A2110, 0xFF241309}, null, {0xFF4A2391, 0xFF35166F, 0xFF1F0A4D},
-            {0xFF1D58AD, 0xFF113D85, 0xFF0A2657}, {0xFF2A3034, 0xFF20262A, 0xFF171B1D}, {0xFF1D1D22, 0xFF131317, 0xFF0B0B0D}};
+    private static final int[][] CLOTH = {{0xFF4A2C15, 0xFF3A2110, 0xFF241309}, null, {0xFF26406A, 0xFF1C3050, 0xFF121F36},
+            {0xFF1D58AD, 0xFF113D85, 0xFF0A2657}, {0xFF2A3034, 0xFF20262A, 0xFF171B1D}, {0xFF4A2391, 0xFF35166F, 0xFF1F0A4D}, {0xFF1D1D22, 0xFF131317, 0xFF0B0B0D}};
 
     static int[] cloth(int skin, int theme) { return CLOTH[skin] != null ? CLOTH[skin] : Look.cloth(theme); }
 
@@ -42,6 +43,7 @@ abstract class Skin extends Ink {
         Skin s;
         switch (i) {
             case KECE: s = new SkinKece(); break;
+            case OTAG: s = new SkinOtag(); break;
             case TUHAF: s = new SkinTuhaf(); break;
             case CINI: s = new SkinCini(); break;
             case SERIT: s = new SkinSerit(); break;
@@ -87,6 +89,8 @@ abstract class Skin extends Ink {
     double btnX = 1050, btnY = 305, btnH = 40, btnGap = 10;
     /** Colours: whose turn / where to; edge of the okey; edge of a tile that fits; speech bubble. */
     int glow = 0xFFF4C24F, okRim = GOLD, fits = 0xFF4FD37A, bubble = 0xFFF7F1E3, bubbleInk = 0xFF24282B;
+    /** Letters straight on the table. */
+    int ink = WHITE;
 
     abstract void place();
 
@@ -325,7 +329,7 @@ abstract class Skin extends Ink {
             opt(name[0], ox + fw / 2, oy, fw, true, hit, 1);
         } else if (o.kind == Row.LEVELS) {
             // many choices in a narrow column: on two lines
-            int n = o.opts.length, lines = st && ow < 300 && n > 5 ? 2 : 1, each = n / lines;
+            int n = o.opts.length, lines = st && ow < 300 && n > 5 ? 2 : 1, each = (n + lines - 1) / lines;
             double s = ow / each, lh = lines == 1 ? 0 : 37, top = lines == 1 ? oy : y + h * .3 + 28;
             for (int j = 0; j < lines; j++) {
                 save();

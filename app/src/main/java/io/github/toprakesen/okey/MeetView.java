@@ -44,7 +44,7 @@ final class MeetView extends SkinView {
         for (int i = 0; i < N; i++) skins[i] = Skin.of(i, c, prefs);
     }
 
-    private static Typeface face(int v) { return v == Skin.TUHAF || v == Skin.MASKE ? Ink.FAT : v == Skin.KAHVE || v == Skin.CINI ? Ink.SERIF : Ink.MED; }
+    private static Typeface face(int v) { return v == Skin.TUHAF || v == Skin.MASKE ? Ink.FAT : v == Skin.KAHVE || v == Skin.CINI || v == Skin.OTAG ? Ink.SERIF : Ink.MED; }
 
     private void pick(int i) {
         i = Math.max(0, Math.min(N - 1, i));
