@@ -285,8 +285,8 @@ final class SkinTuhaf extends Skin {
         poly(a); stroke(WHITE, 11); fill(lg(y, y + h, 0xFFFFF6DC, 0xFFEBC887, 0xFFB9803A)); tone(.22); stroke(INKY, 5);
         hatch(x + w - 14, y + h * .24, -46, 2, 6, -1, h * .1, 1.6, at(0xFF5A2A10, .55));
         boolean two = sub != null && !sub.isEmpty();
-        txt(up(s), x + n + 8, y + h * (two ? .575 : .67), z, INKY, LEFT, FAT, w - n - 66);
-        if (two) txt(sub, x + n + 9, y + h * .765, h * .175, 0xFF5A2A10, LEFT, COND, w - n - 66);
+        txt(up(s), x + n + 8, y + h * (two ? .555 : .67), z, INKY, LEFT, FAT, w - n - 66);
+        if (two) txt(sub, x + n + 9, y + h * .74, h * .17, 0xFF5A2A10, LEFT, COND, w - n - 66);
         restore();
     }
 

@@ -629,8 +629,8 @@ final class GameView extends View implements Game.Listener {
             }
         }
         if (g.table.isEmpty() && !dealing() && !skin.lanes) {
-            skin.txt("Açılan perler burada görünür", meldArea.centerX(), meldArea.centerY() - 6, 17, 0x8CFFFFFF);
-            skin.txt("Açmak için en az 101 ya da 5 çift", meldArea.centerX(), meldArea.centerY() + 17, 15, 0x73FFFFFF);
+            skin.txt("Açılan perler burada görünür", meldArea.centerX(), meldArea.centerY() - 6, 17, TileArt.withAlpha(skin.ink, 0.55f));
+            skin.txt("Açmak için en az 101 ya da 5 çift", meldArea.centerX(), meldArea.centerY() + 17, 15, TileArt.withAlpha(skin.ink, 0.45f));
         }
     }
 
