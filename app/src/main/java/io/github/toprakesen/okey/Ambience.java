@@ -8,7 +8,7 @@ import android.os.Handler;
 import android.os.Looper;
 
 /**
- * What is heard behind the game: the murmur of a coffeehouse and quiet music. Main thread only.
+ * What is heard behind the game: the murmur of a coffeehouse and quiet music, or (Otağ) the wind of the steppe and a kopuz. Main thread only.
  * MediaPlayer leaves a short gap when it loops, so each recording ends in a fade (music: in the last
  * notes ringing out) and a second player starts it again on top of that; a few ms more or less do not matter.
  * Asks for no audio focus: whoever listens to music of their own keeps it, and ours stays off.
@@ -26,6 +26,13 @@ final class Ambience {
     Ambience(Context c) {
         context = c.getApplicationContext();
         audio = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+    }
+
+    /** From the coffeehouse to the steppe, or back. */
+    void steppe(boolean on) {
+        murmur.use(on ? R.raw.o_steppe : R.raw.bg_murmur);
+        music.use(on ? R.raw.o_music : R.raw.bg_music);
+        wake();
     }
 
     /** 0 off, 1 quiet, 2 normal, 3 loud. */
@@ -77,7 +84,8 @@ final class Ambience {
 
     /** One recording played over and over by two players taking turns. */
     private final class Loop {
-        final int res, overlap;
+        final int overlap;
+        int res;
         /** Playing now, and the one still fading out. */
         MediaPlayer now, old;
         float target, volume;
@@ -86,6 +94,13 @@ final class Ambience {
         Loop(int res, int overlapMs) { this.res = res; overlap = overlapMs; }
 
         void level(int l) { target = VOLUME[Math.max(0, Math.min(VOLUME.length - 1, l))]; }
+
+        void use(int other) {
+            if (res == other) return;
+            res = other;
+            broken = false;
+            drop(); // the other one comes in softly
+        }
 
         boolean active() { return now != null; }
 

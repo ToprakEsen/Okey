@@ -12,15 +12,23 @@ import java.util.Random;
 /**
  * Recordings (CC0, see README). Tiles: on the wooden rack, on the table, against each other.
  * Everything else (res/raw/ui_*) is played on real instruments: keys, warnings, winning and losing.
+ * Otağ has a set of its own (res/raw/o_*): kopuz, horsehead fiddle, shaman drum, jaw harp and throat singing.
  */
 final class Sounds {
     private final SoundPool pool;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random rnd = new Random();
-    private final Clip wood, table, tile, slam, shuffle;
-    private final Clip click, select, start, warn, penalty, opened, bonus, handWin, handLose, gameLose, tick;
-    private final Clip[] gameWin;
-    static final String[] TUNES = {"Roman havası", "Oyun havası", "Karışık"};
+    private final Clip wood, tile, shuffle;
+    /** What a theme can change. */
+    private static final class Set {
+        Clip table, slam, click, select, start, warn, penalty, opened, bonus, handWin, handLose, gameLose, tick;
+        Clip[] gameWin;
+    }
+    private final Context context;
+    private final Set coffee = new Set();
+    private Set steppe, now = coffee;
+    private static final String[] TUNES = {"Roman havası", "Oyun havası", "Karışık"}, STEPPE = {"At koşusu", "Toy havası", "Karışık"};
+    static String[] tunes() { return Look.skin == Skin.OTAG ? STEPPE : TUNES; }
     boolean enabled = true;
     /** Which of TUNES is played when a game is won. */
     int tune;
@@ -39,27 +47,51 @@ final class Sounds {
     }
 
     Sounds(Context c, Ambience ambience) {
+        context = c.getApplicationContext();
         this.ambience = ambience;
         tuneOver = () -> ambience.duck(false);
         pool = new SoundPool.Builder().setMaxStreams(10).setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
         wood = clip(c, R.raw.wood1, R.raw.wood2, R.raw.wood3, R.raw.wood4);
-        table = clip(c, R.raw.table1, R.raw.table2, R.raw.table3, R.raw.table4);
+        coffee.table = clip(c, R.raw.table1, R.raw.table2, R.raw.table3, R.raw.table4);
         tile = clip(c, R.raw.tile1, R.raw.tile2, R.raw.tile3, R.raw.tile4, R.raw.tile5);
-        slam = clip(c, R.raw.slam1, R.raw.slam2);
+        coffee.slam = clip(c, R.raw.slam1, R.raw.slam2);
         shuffle = clip(c, R.raw.shuffle);
-        click = clip(c, R.raw.ui_click1, R.raw.ui_click2, R.raw.ui_click3);
-        select = clip(c, R.raw.ui_select);
-        start = clip(c, R.raw.ui_start);
-        warn = clip(c, R.raw.ui_warn);
-        penalty = clip(c, R.raw.ui_penalty);
-        opened = clip(c, R.raw.ui_opened);
-        bonus = clip(c, R.raw.ui_bonus);
-        handWin = clip(c, R.raw.ui_handwin);
-        handLose = clip(c, R.raw.ui_handlose);
-        gameWin = new Clip[]{clip(c, R.raw.ui_gamewin), clip(c, R.raw.ui_gamewin2)};
-        gameLose = clip(c, R.raw.ui_gamelose);
-        tick = clip(c, R.raw.ui_tick);
+        coffee.click = clip(c, R.raw.ui_click1, R.raw.ui_click2, R.raw.ui_click3);
+        coffee.select = clip(c, R.raw.ui_select);
+        coffee.start = clip(c, R.raw.ui_start);
+        coffee.warn = clip(c, R.raw.ui_warn);
+        coffee.penalty = clip(c, R.raw.ui_penalty);
+        coffee.opened = clip(c, R.raw.ui_opened);
+        coffee.bonus = clip(c, R.raw.ui_bonus);
+        coffee.handWin = clip(c, R.raw.ui_handwin);
+        coffee.handLose = clip(c, R.raw.ui_handlose);
+        coffee.gameWin = new Clip[]{clip(c, R.raw.ui_gamewin), clip(c, R.raw.ui_gamewin2)};
+        coffee.gameLose = clip(c, R.raw.ui_gamelose);
+        coffee.tick = clip(c, R.raw.ui_tick);
+    }
+
+    /** Sounds of the steppe instead of the coffeehouse; loaded when they are first wanted. */
+    void steppe(boolean on) {
+        if (on && steppe == null) {
+            Context c = context;
+            steppe = new Set();
+            steppe.table = clip(c, R.raw.o_table1, R.raw.o_table2, R.raw.o_table3, R.raw.o_table4);
+            steppe.slam = clip(c, R.raw.o_slam1, R.raw.o_slam2);
+            steppe.click = clip(c, R.raw.o_click1, R.raw.o_click2, R.raw.o_click3);
+            steppe.select = clip(c, R.raw.o_select);
+            steppe.start = clip(c, R.raw.o_start);
+            steppe.warn = clip(c, R.raw.o_warn);
+            steppe.penalty = clip(c, R.raw.o_penalty);
+            steppe.opened = clip(c, R.raw.o_opened);
+            steppe.bonus = clip(c, R.raw.o_bonus);
+            steppe.handWin = clip(c, R.raw.o_handwin);
+            steppe.handLose = clip(c, R.raw.o_handlose);
+            steppe.gameWin = new Clip[]{clip(c, R.raw.o_gamewin), clip(c, R.raw.o_gamewin2)};
+            steppe.gameLose = clip(c, R.raw.o_gamelose);
+            steppe.tick = clip(c, R.raw.o_tick);
+        }
+        now = on ? steppe : coffee;
     }
 
     private Clip clip(Context c, int... res) {
@@ -90,10 +122,10 @@ final class Sounds {
     void take(long delay, float pan) { later(delay, () -> play(wood, 0.4f, pan)); }
 
     /** A tile put down on the table. */
-    void table(long delay, float pan) { later(delay, () -> play(table, 0.85f, pan)); }
+    void table(long delay, float pan) { later(delay, () -> play(now.table, 0.85f, pan)); }
 
     /** A tile knocked on the table: the last tile of a hand, the indicator. */
-    void slam(long delay) { later(delay, () -> play(slam, 1f, 0)); }
+    void slam(long delay) { later(delay, () -> play(now.slam, 1f, 0)); }
 
     private long layEnd;
 
@@ -104,7 +136,7 @@ final class Sounds {
         layEnd = now + wait + n * step;
         for (int i = 0; i < n; i++) {
             boolean first = i == 0 && fresh;
-            later(wait + i * step, () -> { if (first) play(table, 0.7f, pan); else play(tile, 0.5f, pan); });
+            later(wait + i * step, () -> { if (first) play(this.now.table, 0.7f, pan); else play(tile, 0.5f, pan); });
         }
     }
 
@@ -125,31 +157,31 @@ final class Sounds {
     }
 
     /** A key or a card on a menu: a tile set down softly on wood. */
-    void click() { play(click, 1f, 0); }
+    void click() { play(now.click, 1f, 0); }
 
     /** One of several choices, a switch. */
-    void select() { play(select, 1f, 0); }
+    void select() { play(now.select, 1f, 0); }
 
     /** The first hand of a game is dealt. */
-    void start(long delay) { later(delay, () -> play(start, 1f, 0)); }
+    void start(long delay) { later(delay, () -> play(now.start, 1f, 0)); }
 
     /** Something is not allowed. */
-    void warn() { play(warn, 1f, 0); }
+    void warn() { play(now.warn, 1f, 0); }
 
-    void penalty(long delay) { later(delay, () -> play(penalty, 1f, 0)); }
+    void penalty(long delay) { later(delay, () -> play(now.penalty, 1f, 0)); }
 
     /** The human opened the hand. */
-    void opened(long delay) { later(delay, () -> play(opened, 1f, 0)); }
+    void opened(long delay) { later(delay, () -> play(now.opened, 1f, 0)); }
 
     /** The human took the okey off the table. */
-    void bonus(long delay) { later(delay, () -> play(bonus, 1f, 0)); }
+    void bonus(long delay) { later(delay, () -> play(now.bonus, 1f, 0)); }
 
-    void hand(boolean won, long delay) { later(delay, () -> play(won ? handWin : handLose, 1f, 0)); }
+    void hand(boolean won, long delay) { later(delay, () -> play(won ? now.handWin : now.handLose, 1f, 0)); }
 
     void game(boolean won, long delay) {
         later(delay, () -> {
             stopTune();
-            tuneStream = play(won ? gameWin[tune < gameWin.length ? tune : rnd.nextInt(gameWin.length)] : gameLose, 1f, 0);
+            tuneStream = play(won ? now.gameWin[tune < now.gameWin.length ? tune : rnd.nextInt(now.gameWin.length)] : now.gameLose, 1f, 0);
             if (tuneStream == 0) return;
             ambience.duck(true);
             handler.postDelayed(tuneOver, TUNE_MS);
@@ -166,7 +198,7 @@ final class Sounds {
     }
 
     /** The last seconds of a turn. */
-    void tick() { play(tick, 1f, 0); }
+    void tick() { play(now.tick, 1f, 0); }
 
     /** Nothing that was planned is heard after the table is left. */
     void hush() { stopTune(); handler.removeCallbacksAndMessages(null); pool.autoPause(); }

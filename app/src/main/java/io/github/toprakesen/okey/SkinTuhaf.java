@@ -218,7 +218,7 @@ final class SkinTuhaf extends Skin {
     }
 
     private void coat(double r) {
-        poly(-1.5 * r, 2.9 * r, -1.28 * r, .72 * r, -.52 * r, .4 * r, -.72 * r, .0, -.3 * r, .38 * r, 0, .98 * r, .3 * r, .38 * r, .72 * r, .0, .52 * r, .4 * r, 1.28 * r, .72 * r, 1.5 * r, 2.9 * r);
+        poly(-1.9 * r, 7 * r, -1.28 * r, .72 * r, -.52 * r, .4 * r, -.72 * r, .0, -.3 * r, .38 * r, 0, .98 * r, .3 * r, .38 * r, .72 * r, .0, .52 * r, .4 * r, 1.28 * r, .72 * r, 1.9 * r, 7 * r);
     }
 
     /** A player in a long coat, one hand pointing at what comes. */
@@ -277,7 +277,7 @@ final class SkinTuhaf extends Skin {
     /** "To be continued": the big key is an arrow to the left. */
     private void arrow(double x, double y, double w, double h, String s, String sub, Runnable act) {
         boolean hit = key(s, x, y, w, h, act);
-        double n = h * .8, z = h * (sub != null && !sub.isEmpty() ? .4 : .46);
+        double n = h * .8, z = h * (sub != null && !sub.isEmpty() ? .36 : .46);
         double[] a = {x, y + h * .5, x + n, y, x + n * .93, y + h * .2, x + w, y + h * .13, x + w - 9, y + h * .5, x + w, y + h * .87, x + n * .93, y + h * .8, x + n, y + h};
         save();
         move(Math.sin(time() * 2.4) * 4 - (hit ? 7 : 0), 0);
@@ -285,8 +285,8 @@ final class SkinTuhaf extends Skin {
         poly(a); stroke(WHITE, 11); fill(lg(y, y + h, 0xFFFFF6DC, 0xFFEBC887, 0xFFB9803A)); tone(.22); stroke(INKY, 5);
         hatch(x + w - 14, y + h * .24, -46, 2, 6, -1, h * .1, 1.6, at(0xFF5A2A10, .55));
         boolean two = sub != null && !sub.isEmpty();
-        txt(up(s), x + n + 8, y + h * (two ? .535 : .67), z, INKY, LEFT, FAT, w - n - 66);
-        if (two) txt(sub, x + n + 9, y + h * .735, h * .185, 0xFF5A2A10, LEFT, COND, w - n - 66);
+        txt(up(s), x + n + 8, y + h * (two ? .575 : .67), z, INKY, LEFT, FAT, w - n - 66);
+        if (two) txt(sub, x + n + 9, y + h * .765, h * .175, 0xFF5A2A10, LEFT, COND, w - n - 66);
         restore();
     }
 

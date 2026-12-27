@@ -127,6 +127,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         sounds = new Sounds(this, ambience);
         sounds.enabled = prefs.sound();
         sounds.tune = prefs.winTune();
+        voices();
         FrameLayout all = new FrameLayout(this);
         stage = new FrameLayout(this);
         notes = new FrameLayout(this);
@@ -260,6 +261,13 @@ public final class MainActivity extends Activity implements GameView.Host {
         ambience.music(prefs.sound() ? prefs.music() : 0);
     }
 
+    /** Each theme has its sounds: Otağ those of the steppe, the others those of the coffeehouse. */
+    private void voices() {
+        sounds.stopTune();
+        sounds.steppe(Look.skin == Skin.OTAG);
+        ambience.steppe(Look.skin == Skin.OTAG);
+    }
+
     /** Keeps the running game so the menu can offer "Devam Et" (also after Android closed the app). */
     private void saveGame() {
         if (game == null || demo || kind == Kind.LESSON) return;
@@ -390,6 +398,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         }, i -> {
             if (!demo) { prefs.skin(i); prefs.themesShown(true); }
             Look.use(i);
+            voices();
             showMenu();
             if (!demo) offerLesson();
         }));
@@ -637,7 +646,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     private List<Skin.Row> soundRows() {
         List<Skin.Row> l = new ArrayList<>();
         l.add(toggleRow("Ses", null, prefs::sound, this::soundOn));
-        l.add(levelRow("Uğultu", LOUDNESS, prefs::murmur, i -> { prefs.murmur(i); ambient(); }));
+        l.add(levelRow(Look.skin == Skin.OTAG ? "Bozkır yeli" : "Uğultu", LOUDNESS, prefs::murmur, i -> { prefs.murmur(i); ambient(); }));
         l.add(levelRow("Müzik", LOUDNESS, prefs::music, i -> { prefs.music(i); ambient(); }));
         for (int i = 1; i < 3; i++) l.get(i).faint = () -> !prefs.sound();
         return l;
@@ -1178,7 +1187,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         more.toggle("Ses", null, prefs.sound(), on -> { soundOn(on); faint.run(); });
         loud.add(more.levels("Kahvehane uğultusu", LOUDNESS, prefs.murmur(), i -> { prefs.murmur(i); ambient(); }));
         loud.add(more.levels("Müzik", LOUDNESS, prefs.music(), i -> { prefs.music(i); ambient(); }));
-        loud.add(more.levels("Oyunu kazanınca", Sounds.TUNES, prefs.winTune(), i -> {
+        loud.add(more.levels("Oyunu kazanınca", Sounds.tunes(), prefs.winTune(), i -> {
             prefs.winTune(i);
             sounds.tune = i;
             sounds.game(true, 0);
@@ -1199,6 +1208,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     private void changeSkin(int i) {
         prefs.skin(i);
         Look.use(i);
+        voices();
         settingsTab = 2;
         showSettings();
     }
@@ -1232,7 +1242,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         look.rows.add(toggleRow("Okeyi ters tut", "Istakada yüzü kapalı durur", prefs::okeyDown, prefs::okeyDown));
 
         more.rows.addAll(soundRows());
-        Skin.Row tune = levelRow("Oyunu kazanınca", Sounds.TUNES, prefs::winTune, i -> { prefs.winTune(i); sounds.tune = i; sounds.game(true, 0); });
+        Skin.Row tune = levelRow("Oyunu kazanınca", Sounds.tunes(), prefs::winTune, i -> { prefs.winTune(i); sounds.tune = i; sounds.game(true, 0); });
         tune.faint = () -> !prefs.sound();
         more.rows.add(tune);
         more.rows.add(toggleRow("Titreşim", null, prefs::haptics, prefs::haptics));
