@@ -1,6 +1,5 @@
 package io.github.toprakesen.okey;
 
-import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -8,7 +7,6 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.view.View;
 
 /** Little ivory tiles with an icon or a number on them, drawn as shapes so that they stay sharp while they move. */
 final class Marks {
@@ -23,23 +21,6 @@ final class Marks {
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);
-    }
-
-    /** One tile as a view, for keys of the menu. */
-    static final class Tile extends View {
-        private final Marks marks = new Marks();
-        private final int icon, color;
-        private final String mark;
-
-        Tile(Context c, int icon, String mark, int color) { super(c); this.icon = icon; this.mark = mark; this.color = color; }
-
-        @Override protected void onDraw(Canvas c) {
-            float k = Math.min(getWidth() / 41f, getHeight() / 51f);
-            c.translate((getWidth() - 39 * k) / 2, (getHeight() - 49 * k) / 2);
-            c.scale(k, k);
-            marks.drawTile(c, 1);
-            marks.drawIcon(c, icon, mark, color);
-        }
     }
 
     float write(Canvas c, String s, float x, float y, float size, Typeface face, int color) {

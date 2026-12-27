@@ -52,6 +52,8 @@ final class AvatarArt {
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
+    /** How far the eyes are open, for blinking. */
+    float eyes = 1;
     private final Path clip = new Path();
 
     AvatarArt() {
@@ -138,8 +140,10 @@ final class AvatarArt {
 
         // eyes, mouth
         fill.setColor(0xFF2A2523);
-        c.drawCircle(x - fr * 0.38f, fy + fr * 0.08f, fr * 0.1f, fill);
-        c.drawCircle(x + fr * 0.38f, fy + fr * 0.08f, fr * 0.1f, fill);
+        for (int d = -1; d <= 1; d += 2) {
+            r.set(x + d * fr * 0.38f - fr * 0.1f, fy + fr * (0.08f - 0.1f * eyes), x + d * fr * 0.38f + fr * 0.1f, fy + fr * (0.08f + 0.1f * eyes));
+            c.drawOval(r, fill);
+        }
         line.setColor(l.extra == BEARD ? 0xFFE29A86 : 0xFF9C4A3C);
         line.setStrokeWidth(fr * 0.1f);
         r.set(x - fr * 0.36f, fy + fr * 0.1f, x + fr * 0.36f, fy + fr * 0.68f);

@@ -99,8 +99,8 @@ public final class MainActivity extends Activity implements GameView.Host {
     /** The pause screen while a game is stopped; the main menu when it is Karma's. */
     private Slant pause;
     private KarmaMenu karmaMenu;
+    private KeceMenu keceMenu;
 
-    private TextView footer;
     private boolean updating, checkedThisRun, autoInstallTried;
     private File downloadedUpdate;
     private String downloadedVersion;
@@ -326,76 +326,28 @@ public final class MainActivity extends Activity implements GameView.Host {
         leaveGame();
         inSettings = false;
         setBackHandler(false);
-        footer = null;
+        keceMenu = null;
         karmaMenu = null;
         if (Look.karma) { showKarmaMenu(); return; }
 
-        FrameLayout root = new FrameLayout(this);
-        root.addView(new MenuArt.Backdrop(this, prefs.theme()), match());
-
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(px(28), px(14), px(28), px(6));
-
-        LinearLayout main = new LinearLayout(this);
-        main.setGravity(Gravity.CENTER_VERTICAL);
-        page.addView(main, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-
-        // left: logo, and the unfinished game if there is one
-        LinearLayout left = new LinearLayout(this);
-        left.setOrientation(LinearLayout.VERTICAL);
-        left.setGravity(Gravity.CENTER_HORIZONTAL);
-        String saved = prefs.savedGame();
-        left.addView(new MenuArt.LogoView(this), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(saved != null ? 118 : 140)));
-        TextView sub = label("Üç rakibe karşı, internetsiz ve reklamsız", 13, 0xB3FFFFFF);
-        sub.setPadding(0, px(10), 0, 0);
-        left.addView(sub);
-        if (saved != null) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(58));
-            lp.setMargins(px(12), px(14), px(12), 0);
-            left.addView(resumeButton(), lp);
-        }
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        llp.rightMargin = px(18);
-        main.addView(left, llp);
-
-        // right: one card per game
-        LinearLayout cards = new LinearLayout(this);
-        cards.addView(card(0, "Klasik Okey", "14 taş · gösterge", 0xFFB9792A, 0xFF7A4413, v -> askNewGame(Game.Mode.CLASSIC, false)), cardLp());
-        cards.addView(card(1, "101 Okey", "101 ile aç · işle", 0xFF2C7F96, 0xFF134558, v -> askNewGame(Game.Mode.YUZBIR, false)), cardLp());
-        cards.addView(card(2, "Eşli 101", "karşındaki bot eşin", 0xFF8A5AA8, 0xFF4A2A66, v -> askNewGame(Game.Mode.YUZBIR, true)), cardLp());
-        LinearLayout right = new LinearLayout(this);
-        right.setOrientation(LinearLayout.VERTICAL);
-        right.addView(cards);
-        LinearLayout solo = new LinearLayout(this);
         LocalDate today = LocalDate.now();
         int[] mine = daily.get(today);
         int streak = daily.streak(today);
-        solo.addView(wide(0, "Günün Eli", mine != null ? "bugün " + mine[1] + ". oldun" : streak > 0 ? streak + " günlük serin var" : "herkese aynı taşlar", v -> showDaily()), wideLp());
-        solo.addView(wide(1, "Turnuva", cup != null && cup.running() ? Cup.ROUNDS[cup.round] + " seni bekliyor" : "16 oyuncu, tek kupa", v -> showCup()), wideLp());
-        right.addView(solo);
-        main.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.65f));
-
-        LinearLayout small = new LinearLayout(this);
-        small.setGravity(Gravity.CENTER);
-        small.addView(chip("Ayarlar", Marks.GEAR, null, 0xFF24282B, v -> showSettings()), smallLp());
-        small.addView(chip("Kurallar", Marks.BOOK, null, 0xFF1C5DB3, v -> showRules()), smallLp());
-        small.addView(chip("Öğretici", 0, "?", 0xFF1F7A45, v -> startLesson()), smallLp());
-        small.addView(chip("İstatistik", Marks.BARS, null, 0xFFC62A22, v -> showStats()), smallLp());
-        page.addView(small);
-
-        footer = label("", 12, 0x99FFFFFF);
-        footer.setPadding(px(12), px(8), px(12), px(6));
-        footer.setOnClickListener(v -> maybeCheckUpdate(true));
+        boolean saved = prefs.savedGame() != null;
+        List<KeceMenu.Item> games = new ArrayList<>(), extras = new ArrayList<>(), small = new ArrayList<>();
+        games.add(new KeceMenu.Item("Klasik Okey", "14 taş · gösterge", () -> askNewGame(Game.Mode.CLASSIC, false)));
+        games.add(new KeceMenu.Item("101 Okey", "101 ile aç · işle", () -> askNewGame(Game.Mode.YUZBIR, false)));
+        games.add(new KeceMenu.Item("Eşli 101", "karşındaki bot eşin", () -> askNewGame(Game.Mode.YUZBIR, true)));
+        extras.add(new KeceMenu.Item("Günün Eli", mine != null ? "bugün " + mine[1] + ". oldun" : streak > 0 ? streak + " günlük serin var" : "herkese aynı taşlar", this::showDaily));
+        extras.add(new KeceMenu.Item("Turnuva", cup != null && cup.running() ? Cup.ROUNDS[cup.round] + " seni bekliyor" : "16 oyuncu, tek kupa", this::showCup));
+        small.add(new KeceMenu.Item("Ayarlar", null, this::showSettings));
+        small.add(new KeceMenu.Item("Kurallar", null, this::showRules));
+        small.add(new KeceMenu.Item("Öğretici", null, this::startLesson));
+        small.add(new KeceMenu.Item("İstatistik", null, this::showStats));
+        keceMenu = new KeceMenu(this, sounds, prefs.theme(), prefs.rack(), today.getDayOfMonth(),
+                saved ? new KeceMenu.Item("Devam Et", prefs.savedSummary(), this::resumeGame) : null, games, extras, small, !saved);
         setFooter(downloadedVersion != null ? "Yeni sürüm " + downloadedVersion + " hazır · kurmak için dokun" : "Güncellemeleri denetlemek için dokun");
-        if (downloadedUpdate != null) footer.setOnClickListener(v -> installUpdate());
-        page.addView(footer);
-
-        ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(true);
-        sv.addView(page, match());
-        root.addView(sv, match());
-        go(root);
+        go(keceMenu);
         installUpdateIfReady();
     }
 
@@ -424,45 +376,6 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private static FrameLayout.LayoutParams match() {
         return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-    }
-
-    private LinearLayout.LayoutParams cardLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(168), 1);
-        lp.setMargins(px(6), px(4), px(6), px(6));
-        return lp;
-    }
-
-    private LinearLayout.LayoutParams wideLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, px(56), 1);
-        lp.setMargins(px(6), px(4), px(6), px(8));
-        return lp;
-    }
-
-    /** A flat key with a picture, a name and one line that changes. */
-    private View wide(int icon, String name, String about, View.OnClickListener l) {
-        LinearLayout b = new LinearLayout(this);
-        b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setBackground(surface(0x40000000, 0x59000000, 18, 0x80F4C872));
-        b.setPadding(px(14), 0, px(12), 0);
-        b.addView(new Fx.Icon(this, icon, Integer.toString(LocalDate.now().getDayOfMonth())), new LinearLayout.LayoutParams(px(38), px(40)));
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setPadding(px(12), 0, 0, 0);
-        TextView n = title(name, 16, 0xFFFFFFFF), a = label(about, 12, 0xFFF4C872);
-        n.setGravity(Gravity.START);
-        a.setGravity(Gravity.START);
-        a.setSingleLine(true);
-        texts.addView(n);
-        texts.addView(a);
-        b.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        onTap(b, l);
-        return b;
-    }
-
-    private LinearLayout.LayoutParams smallLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(132), px(42));
-        lp.setMargins(px(6), 0, px(6), 0);
-        return lp;
     }
 
     private TextView label(String s, float size, int color) {
@@ -515,49 +428,6 @@ public final class MainActivity extends Activity implements GameView.Host {
     /** One of several choices. */
     private void onPick(View v, View.OnClickListener l) {
         v.setOnClickListener(x -> { sounds.select(); l.onClick(x); });
-    }
-
-    /** A game mode: picture, name, one line about it. */
-    private View card(int art, String name, String about, int top, int bottom, View.OnClickListener l) {
-        LinearLayout b = new LinearLayout(this);
-        b.setOrientation(LinearLayout.VERTICAL);
-        b.setBackground(surface(top, bottom, 20, 0x40FFFFFF));
-        b.setElevation(px(6));
-        b.setPadding(px(8), px(6), px(8), px(16));
-        b.addView(new MenuArt.CardArt(this, art), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        b.addView(title(name, 18, 0xFFFFFFFF), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        b.addView(label(about, 12, 0xCCFFFFFF), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        onTap(b, l);
-        return b;
-    }
-
-    private View resumeButton() {
-        FrameLayout f = new FrameLayout(this);
-        LinearLayout b = new LinearLayout(this);
-        b.setOrientation(LinearLayout.VERTICAL);
-        b.setGravity(Gravity.CENTER);
-        f.setBackground(surface(0xFFF6CF7C, 0xFFD99A33, 29, 0x66FFFFFF));
-        f.setElevation(px(5));
-        b.addView(title("Devam Et", 18, 0xFF1C1408));
-        b.addView(label(prefs.savedSummary(), 12, 0xB31C1408));
-        f.addView(b, match());
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(34), px(42), Gravity.CENTER_VERTICAL);
-        lp.leftMargin = px(20);
-        f.addView(new Marks.Tile(this, Marks.PLAY, null, 0xFF1F7A45), lp);
-        onTap(f, v -> resumeGame());
-        return f;
-    }
-
-    private View chip(String name, int icon, String mark, int color, View.OnClickListener l) {
-        LinearLayout b = new LinearLayout(this);
-        b.setGravity(Gravity.CENTER);
-        b.setBackground(surface(0x33FFFFFF, 0x1FFFFFFF, 21, 0x40FFFFFF));
-        b.addView(new Marks.Tile(this, icon, mark, color), new LinearLayout.LayoutParams(px(24), px(30)));
-        TextView t = title(name, 15, 0xFFFFFFFF);
-        t.setPadding(px(9), 0, px(4), 0);
-        b.addView(t);
-        onTap(b, l);
-        return b;
     }
 
     // ------------------------------------------------------------------ game
@@ -1758,8 +1628,9 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private void setFooter(String s) {
         String all = "Sürüm " + Updater.current(this) + " · " + s;
-        if (footer != null) footer.setText(all);
-        if (karmaMenu != null) karmaMenu.foot(all, () -> maybeCheckUpdate(true));
+        Runnable tap = () -> { if (downloadedUpdate != null) installUpdate(); else maybeCheckUpdate(true); };
+        if (keceMenu != null) keceMenu.foot(all, tap);
+        if (karmaMenu != null) karmaMenu.foot(all, tap);
     }
 
     /** Checks GitHub Releases at start (at most every few hours) or when asked; downloads by itself. */
@@ -1786,7 +1657,6 @@ public final class MainActivity extends Activity implements GameView.Host {
                     downloadedUpdate = f;
                     downloadedVersion = u.version;
                     setFooter("yeni sürüm " + u.version + " hazır · kurmak için dokun");
-                    if (footer != null) footer.setOnClickListener(v -> installUpdate());
                     installUpdateIfReady();
                 });
             } catch (Exception e) {
