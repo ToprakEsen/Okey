@@ -48,7 +48,7 @@ final class Sounds {
         tile = clip(c, R.raw.tile1, R.raw.tile2, R.raw.tile3, R.raw.tile4, R.raw.tile5);
         slam = clip(c, R.raw.slam1, R.raw.slam2);
         shuffle = clip(c, R.raw.shuffle);
-        click = clip(c, R.raw.ui_click);
+        click = clip(c, R.raw.ui_click1, R.raw.ui_click2, R.raw.ui_click3);
         select = clip(c, R.raw.ui_select);
         start = clip(c, R.raw.ui_start);
         warn = clip(c, R.raw.ui_warn);
@@ -124,7 +124,7 @@ final class Sounds {
         for (int i = 0; i < n; i++) later(delay + i * step + rnd.nextInt(14), () -> play(wood, 0.45f, 0));
     }
 
-    /** A key or a card on a menu. */
+    /** A key or a card on a menu: a tile set down softly on wood. */
     void click() { play(click, 1f, 0); }
 
     /** One of several choices, a switch. */
