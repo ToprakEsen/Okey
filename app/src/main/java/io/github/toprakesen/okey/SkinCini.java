@@ -314,7 +314,7 @@ final class SkinCini extends Skin {
         }
         txt(tabs.get(tab).name, 330, 82, 32, COR, LEFT, SERIF);
         box(330, 96, 790, 2, TUR);
-        rows(tabs.get(tab).rows, 330, 106, 790, 384, 232, t, 74, false, false, 0, null);
+        rows(tabs.get(tab).rows, 330, 106, 790, 384, 232, t, 74, false, 0, null);
     }
 
     @Override void pause(double t) {
@@ -343,7 +343,7 @@ final class SkinCini extends Skin {
             txt(line(), 900, 246, 20, WHITE, MID, BOLD, 500);
             panel(640, 270, 520, 242);
             txt("Sesler", 668, 318, 25, COR, LEFT, SERIF);
-            rows(audio, 668, 324, 464, 168, 180, t, 62, false, false, 0, null);
+            rows(audio, 668, 324, 464, 168, 180, t, 62, false, 0, null);
         });
     }
 

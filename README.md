@@ -127,15 +127,15 @@
 | ⏱️ **Hamle süresi** | İsteğe bağlı 15 / 30 / 60 sn; süre dolunca taş senin yerine çekilip atılır |
 | 📊 **El sonu ve istatistik** | Kazanan, sayarak artan puanlar, kazanınca konfeti; oyun türüne göre kazanma yüzdesi, en yüksek açılış, galibiyet serisi |
 | 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 18 madalya, ilerleme çubuklarıyla |
-| 🎭 **Yedi tema** | Kahvehane, Keçe, Otağ, Çini, Şerit, Tuhaf, Maske. Her birinin menüsü, masası, ayarları, duraklatma ve el sonu ekranı, Seri/Çift Diz tuşları kendine özgü; ayarlardan değişir |
-| 📆 **Günün teması** | Arayüz satırında **Her gün**'ü seçersen tema her gün kendiliğinden değişir |
+| 🎭 **Sekiz tema** | Kahvehane, Keçe, Otağ, Çini, Şerit, Tuhaf, Maske, Robot. Her birinin menüsü, masası, ayarları, duraklatma ve el sonu ekranı, Seri/Çift Diz tuşları kendine özgü. Ayarlardaki **Tema seç** tuşu temaları resimleriyle gezdirir |
+| 📆 **Günün teması** | Ayarlarda **Her gün başka tema**'yı açarsan tema her gün kendiliğinden değişir |
 | 💼 **Yedek** | Bütün ilerlemen tek dosyada: İstatistik sayfasından kaydet, yeni telefonda geri yükle. Bozuk dosyayı kabul etmez |
-| 🀄 **Temaya özel taşlar** | Yedi temanın her birinin kendi taşı var: aşınmış kemik, dikişli keçe, damgalı oyma, çini, kesme kâğıt… Fildişi, beyaz ve koyu taşlar da duruyor |
-| 🦊 **Temaya özel ikonlar** | Her temada on profil ikonu, toplam yetmiş; birini seçince rakipler de o temanın ikonlarını takar |
+| 🀄 **Temaya özel taşlar** | Sekiz temanın her birinin kendi taşı var: aşınmış kemik, dikişli keçe, damgalı oyma, çini, kesme kâğıt, krom… Fildişi, beyaz ve koyu taşlar da duruyor |
+| 🦊 **Temaya özel ikonlar** | Her temada on profil ikonu, toplam seksen; birini seçince rakipler de o temanın ikonlarını takar |
 | 👋 **Tema tanıtımı** | İlk açılışta temalar kaydırılarak gezilir; masa, ana menü ve duraklatma ekranı gösterilir, beğendiğinle başlarsın |
 | ⚙️ **Ayarlar** | Oyuncu, Oyun, Görünüm, Ses: her tema kendi biçiminde gösterir (Kahvehane'de bir defter, Maske'de kadife oda) |
 | ⏸️ **Duraklatma ekranı** | Botlar ve süre gerçekten durur; masa arkada bulanıklaşır. Ses, uğultu ve müzik buradan da ayarlanır |
-| 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur. Menü, uyarı, kazanma ve kaybetme sesleri kahvehane fasılı; kazanma ezgisi ayarlardan seçilir (Roman havası, oyun havası, karışık). Arkada kahvehane uğultusu ve sakin bir fasıl müziği; ikisinin sesi ayrı ayarlanır. Otağ temasının sesleri Orta Asya'dan: kopuz, ıklığ, şaman davulu, ağız kopuzu, gırtlak ezgisi ve bozkır yeli. Ses ve titreşim ayrı ayrı kapatılabilir |
+| 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur. Menü, uyarı, kazanma ve kaybetme sesleri kahvehane fasılı; kazanma ezgisi ayarlardan seçilir (Roman havası, oyun havası, karışık). Arkada kahvehane uğultusu ve sakin bir fasıl müziği; ikisinin sesi ayrı ayarlanır. Otağ temasının sesleri Orta Asya'dan: kopuz, ıklığ, şaman davulu, ağız kopuzu, gırtlak ezgisi ve bozkır yeli. Robot temasınınkiler diskodan: bas gitar, elektrikli piyano, şarkı söyleyen bir robot ve yandaki kulübün uğultusu. Ses ve titreşim ayrı ayrı kapatılabilir |
 | 🔄 **Otomatik güncelleme** | Yeni sürümü kendisi indirir, doğrular ve kurar |
 
 <p align="center">
@@ -145,7 +145,7 @@
 
 ### Temalar
 
-Kahvehane ana temadır; öbür altısı:
+Kahvehane ana temadır; öbür yedisi:
 
 <p align="center">
   <img src="docs/tema-kece.png" width="49%" alt="Keçe teması">
@@ -160,7 +160,8 @@ Kahvehane ana temadır; öbür altısı:
   <img src="docs/tema-maske.png" width="49%" alt="Maske teması">
 </p>
 <p align="center">
-  <img src="docs/tanitim.png" width="49%" alt="İlk açılıştaki tema tanıtımı">
+  <img src="docs/tema-robot.png" width="49%" alt="Robot teması">
+  <img src="docs/tanitim.png" width="49%" alt="Tema tanıtımı ve seçimi">
   <img src="docs/ayarlar-kahve.png" width="49%" alt="Kahvehane: ayarlar defteri">
   <img src="docs/durdurma-kece.png" width="49%" alt="Keçe: duraklatma ekranı">
 </p>
@@ -220,9 +221,9 @@ app/src/main/java/io/github/toprakesen/okey/
 ├── Art.java         Temaların kendi taşları ve ikonları (res/raw/art.txt; onu tools/art/record.js üretir)
 ├── MenuArt.java     Menü ve ayarlar çizimleri
 ├── Ink.java         Temaların çizim dili (1200×540 sahne)
-├── Skin.java        Tema temeli; SkinKahve, SkinKece, SkinOtag, SkinCini, SkinSerit, SkinTuhaf, SkinMaske bunu doldurur
+├── Skin.java        Tema temeli; SkinKahve, SkinKece, SkinOtag, SkinCini, SkinSerit, SkinTuhaf, SkinMaske, SkinRobot bunu doldurur
 ├── SkinView.java    Temanın menü, ayarlar, duraklatma ve el sonu ekranı
-├── MeetView.java    İlk açılıştaki tema tanıtımı
+├── MeetView.java    İlk açılıştaki tema tanıtımı, ayarlardaki Tema seç ekranı
 ├── KeceSettings.java  Keçe'nin eğik panelli ayarları
 ├── KeceMenu.java    Keçe'nin hareketli ana menüsü
 ├── Look.java        Ortak pencere ve düğme çizimleri
@@ -267,6 +268,7 @@ Hepsi [CC0](https://creativecommons.org/publicdomain/zero/1.0/) lisanslı (serbe
 - Otağ, gırtlak ezgisi: [Overtone singing -Kargyraa](https://freesound.org/s/240917/), nemaavla
 - Otağ, bozkır yeli: [Mongolian film windblown steppe](https://freesound.org/s/667115/), Jim-Bretherick
 - Otağ, atlar: [a herd of horses](https://freesound.org/s/547967/), gurek; [6 horses gallop](https://freesound.org/s/527430/), bruno.auzet; [Horse Neigh](https://freesound.org/s/826753/), Salsero_classic
+- Robot: ezgiler ve çalgılar `tools/sounds/robot.py` ile üretildi; taş, alkış ve kulüp uğultusu bu listedeki kayıtlardan işlendi
 - Otağ, uzaktaki kurt: [solitary wolf howl](https://freesound.org/s/500646/), betchkal
 - Kahvehane uğultusu: [murmuring café](https://freesound.org/s/766655/), blaastaal ve [Cafe' Atmosphere](https://freesound.org/s/478115/), Nautzera
 - Alkış: [small group clapping](https://freesound.org/s/347034/), gladkiy

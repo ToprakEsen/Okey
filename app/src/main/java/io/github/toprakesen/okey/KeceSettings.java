@@ -128,6 +128,9 @@ final class KeceSettings extends ViewGroup {
             second.half = 2;
         }
 
+        /** A key that leads to another page. */
+        void open(String label, String text, Runnable act) { add(new Open(label, text, act)); }
+
         void name(Consumer<String> onChange) { add(new NameRow(onChange)); }
 
         void faces(IntConsumer onPick) {
@@ -747,6 +750,36 @@ final class KeceSettings extends ViewGroup {
             float room = wide() - x - 74;
             if (about == null) fit(c, on ? "Açık" : "Kapalı", x + 74, y + 7, 19, Typeface.DEFAULT, SOFT, room);
             else for (int i = 0; i < about.length; i++) fit(c, about[i], x + 74, y + 6 + (i - (about.length - 1) / 2f) * 20, 16.5f, Typeface.DEFAULT, SOFT, room);
+        }
+    }
+
+    private final class Open extends Row {
+        private final String text;
+
+        Open(String label, String text, Runnable act) {
+            super(label);
+            this.text = text;
+            setContentDescription(label + ": " + text);
+            setOnClickListener(v -> { sounds.click(); act.run(); });
+        }
+
+        @Override protected void drawableStateChanged() { super.drawableStateChanged(); invalidate(); }
+
+        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo i) {
+            super.onInitializeAccessibilityNodeInfo(i);
+            i.setClassName("android.widget.Button");
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            c.scale(u, u);
+            float y = high() / 2, x = from(), r = Math.min(wide(), x + 290);
+            fit(c, label, 10, y + 7, 20, Look.MEDIUM, 0xFFFFFFFF, x - 22);
+            m.fill.setShader(null);
+            m.fill.setColor(isPressed() ? 0xFFD99A33 : 0xFFEDBB5C);
+            c.drawRoundRect(x, y - 20, r, y + 20, 20, 20, m.fill);
+            m.text.setTextAlign(Paint.Align.CENTER);
+            fit(c, text, (x + r) / 2, y + 7, 19, Look.MEDIUM, Look.INK, r - x - 30);
+            m.text.setTextAlign(Paint.Align.LEFT);
         }
     }
 

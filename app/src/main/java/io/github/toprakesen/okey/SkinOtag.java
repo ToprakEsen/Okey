@@ -516,7 +516,7 @@ final class SkinOtag extends Skin {
         restore();
         txt(tabs.get(tab).name, 430, 78, 34, RED, LEFT, SERIF);
         runes(TURK, 1146, 76, 30, BLUE, RIGHT);
-        rows(tabs.get(tab).rows, 432, 126, 712, 380, 226, t, 72, true, false, 0, null);
+        rows(tabs.get(tab).rows, 432, 126, 712, 380, 226, t, 72, false, 0, null);
     }
 
     /** A kilim rolls down over the table. */
@@ -551,7 +551,7 @@ final class SkinOtag extends Skin {
             txt(line(), 1168, 262, 19, WHITE, RIGHT, BOLD, 300);
             plaque(628, 280, 540, 240, WOOL, RED, 0, 8, 3);
             txt("Kopuz çalsın", 660, 322, 25, RED, LEFT, SERIF);
-            rows(audio, 660, 328, 476, 172, 186, t, 62, false, false, 0, null);
+            rows(audio, 660, 328, 476, 172, 186, t, 62, false, 0, null);
         });
     }
 

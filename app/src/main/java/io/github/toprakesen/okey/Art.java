@@ -52,10 +52,10 @@ final class Art extends Ink {
     // ------------------------------------------------------------------ tiles, 100 units wide and 136 high
 
     private static final int[][] INKS = {{0xFFC01F18, 0xFFDB7C00, 0xFF1553A8, 0xFF1E1A18}, {0xFFC5281F, 0xFFDE8400, 0xFF1C62BE, 0xFF20272A}, {0xFFB3261A, 0xFFD97C00, 0xFF1C5CA8, 0xFF21160F},
-            {0xFFC4271A, 0xFFDB8000, 0xFF1A55BE, 0xFF1B1D24}, {0xFFD0312B, 0xFFD98200, 0xFF1F66C4, 0xFF1B1F21}, {0xFFE3203A, 0xFFFFAE00, 0xFF1B6BE0, 0xFF140820}, {0xFFE4001B, 0xFFEE8E00, 0xFF1660D0, 0xFF0B0B0D}};
+            {0xFFC4271A, 0xFFDB8000, 0xFF1A55BE, 0xFF1B1D24}, {0xFFD0312B, 0xFFD98200, 0xFF1F66C4, 0xFF1B1F21}, {0xFFE3203A, 0xFFFFAE00, 0xFF1B6BE0, 0xFF140820}, {0xFFE4001B, 0xFFEE8E00, 0xFF1660D0, 0xFF0B0B0D}, {0xFFD4141F, 0xFFCB6E00, 0xFF1249C2, 0xFF14161B}};
     /** Height of the face; the number: middle, height, width; both as parts of the face. */
-    private static final double[] FACE = {124.44, 124.44, 124.44, 124.44, 127.84, 125.8, 126.48};
-    private static final double[][] NUM = {{.365, .455, 74}, {.375, .41, 70}, {.355, .41, 72}, {.37, .41, 66}, {.375, .44, 74}, {.375, .45, 66}, {.355, .47, 70}};
+    private static final double[] FACE = {124.44, 124.44, 124.44, 124.44, 127.84, 125.8, 126.48, 124.44};
+    private static final double[][] NUM = {{.365, .455, 74}, {.375, .41, 70}, {.355, .41, 72}, {.37, .41, 66}, {.375, .44, 74}, {.375, .45, 66}, {.355, .47, 70}, {.375, .47, 74}};
 
     /** label: a number, a letter of OKEY, "*" (false okey), "" (back) or " " (nothing on it). c: moved to its corner. */
     static void tile(Canvas c, float w, int theme, String label, int color, boolean large, boolean rim) {
@@ -86,7 +86,7 @@ final class Art extends Ink {
             IT.steps(x - o, y - o, w + o * 2, h + o * 2, w * .035, 2);
             to.set(IT.p);
         } else {
-            float r = w * (theme == Skin.KAHVE || theme == Skin.KECE ? .2f : theme == Skin.CINI ? .13f : theme == Skin.SERIT ? .17f : .09f) + o;
+            float r = w * (theme == Skin.KAHVE || theme == Skin.KECE ? .2f : theme == Skin.CINI ? .13f : theme == Skin.SERIT ? .17f : theme == Skin.ROBOT ? .16f : .09f) + o;
             to.addRoundRect(x - o, y - o, x + w + o, y + h + o, r, r, Path.Direction.CW);
         }
     }
@@ -105,6 +105,10 @@ final class Art extends Ink {
                 return;
             case Skin.OTAG:
                 if (!stitches(s, 50, y, h, max)) break;
+                carve(ink);
+                return;
+            case Skin.ROBOT:
+                if (!bars(s, 50, y, h, max)) break;
                 carve(ink);
                 return;
             case Skin.CINI: letters(s, 50, y, h, max, SERIF); carve(ink); return;
@@ -213,9 +217,9 @@ final class Art extends Ink {
 
     // ------------------------------------------------------------------ profile icons
 
-    /** Colour of the frame in the drawing, and how large an icon is beside a round face. */
-    private static final int[] FRAME = {0xFFFBEFD2, 0xFFE8B04B, 0xFFE0A02F, 0xFF1B9AA0, 0xFFF0C56F, 0xFFFFD320, 0xFFE4001B};
-    private static final float[] SIZE = {1.04f, 1.02f, 1, .96f, 1, .95f, .86f};
+    /** Colour of the frame in the drawing (0: lamps of all colours), and how large an icon is beside a round face. */
+    private static final int[] FRAME = {0xFFFBEFD2, 0xFFE8B04B, 0xFFE0A02F, 0xFF1B9AA0, 0xFFF0C56F, 0xFFFFD320, 0xFFE4001B, 0};
+    private static final float[] SIZE = {1.04f, 1.02f, 1, .96f, 1, .95f, .86f, 1};
     private static final float ROOM = 1.46f;
     private static final LruCache<String, Bitmap> KEPT = new LruCache<String, Bitmap>(16 << 20) {
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
@@ -298,7 +302,7 @@ final class Art extends Ink {
     }
 
     private static double d(String s) { return Double.parseDouble(s); }
-    private static int color(String s, boolean frame, int from, int to) { int c = Integer.parseUnsignedInt(s, 16); return frame && c == from ? to : c; }
+    private static int color(String s, boolean frame, int from, int to) { int c = Integer.parseUnsignedInt(s, 16); return frame && (c == from || from == 0 && c >>> 24 == 255 && c != 0xFF0A0B10) ? to : c; }
 
     /** l x y x y or o x y r r, then the colours. */
     private Shader shader(String[] v, int i) {
@@ -307,6 +311,8 @@ final class Art extends Ink {
         double a = d(v[i].substring(1)), b = d(v[i + 1]), e = d(v[i + 2]), f = d(v[i + 3]);
         return v[i].charAt(0) == 'l' ? lgx(a, b, e, f, c) : rg(a, b, e, f, c);
     }
+
+    static Path shape(String s) { IT.path(s); return new Path(IT.p); }
 
     private String src;
     private int at;

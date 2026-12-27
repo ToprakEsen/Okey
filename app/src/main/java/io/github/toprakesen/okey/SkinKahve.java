@@ -372,7 +372,7 @@ final class SkinKahve extends Skin {
             Tab b = tabs.get(side * 2 + i);
             double x = i == 0 ? 103 : 640;
             txt(b.name, x + (i == 0 ? 62 : 0), 88, 29, WINE, LEFT, SERIF);
-            rows(b.rows, x, 106, 484, 390, 176, t - i * .12, 78, true, false, 0, null);
+            rows(b.rows, x, 106, 484, 390, 176, t - i * .12, 78, false, 0, null);
         }
         plate(96, 52, 48, 42, "‹", onBack, false, 30);
     }

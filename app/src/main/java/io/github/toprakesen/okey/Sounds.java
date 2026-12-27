@@ -12,7 +12,8 @@ import java.util.Random;
 /**
  * Recordings (CC0, see README). Tiles: on the wooden rack, on the table, against each other.
  * Everything else (res/raw/ui_*) is played on real instruments: keys, warnings, winning and losing.
- * Otağ has a set of its own (res/raw/o_*): kopuz, horsehead fiddle, shaman drum, jaw harp and throat singing.
+ * Otağ has a set of its own (res/raw/o_*): kopuz, horsehead fiddle, shaman drum, jaw harp and throat singing;
+ * so has Robot (res/raw/r_*): disco bass, electric piano, guitar and a singing robot, all made by tools/sounds/robot.py.
  */
 final class Sounds {
     private final SoundPool pool;
@@ -26,9 +27,9 @@ final class Sounds {
     }
     private final Context context;
     private final Set coffee = new Set();
-    private Set steppe, now = coffee;
-    private static final String[] TUNES = {"Roman havası", "Oyun havası", "Karışık"}, STEPPE = {"At koşusu", "Toy havası", "Karışık"};
-    static String[] tunes() { return Look.skin == Skin.OTAG ? STEPPE : TUNES; }
+    private Set steppe, club, now = coffee;
+    private static final String[] TUNES = {"Roman havası", "Oyun havası", "Karışık"}, STEPPE = {"At koşusu", "Toy havası", "Karışık"}, CLUB = {"Disko", "Robot şarkısı", "Karışık"};
+    static String[] tunes() { return Look.skin == Skin.OTAG ? STEPPE : Look.skin == Skin.ROBOT ? CLUB : TUNES; }
     boolean enabled = true;
     /** Which of TUNES is played when a game is won. */
     int tune;
@@ -71,27 +72,44 @@ final class Sounds {
         coffee.tick = clip(c, R.raw.ui_tick);
     }
 
-    /** Sounds of the steppe instead of the coffeehouse; loaded when they are first wanted. */
-    void steppe(boolean on) {
-        if (on && steppe == null) {
-            Context c = context;
-            steppe = new Set();
-            steppe.table = clip(c, R.raw.o_table1, R.raw.o_table2, R.raw.o_table3, R.raw.o_table4);
-            steppe.slam = clip(c, R.raw.o_slam1, R.raw.o_slam2);
-            steppe.click = clip(c, R.raw.o_click1, R.raw.o_click2, R.raw.o_click3);
-            steppe.select = clip(c, R.raw.o_select);
-            steppe.start = clip(c, R.raw.o_start);
-            steppe.warn = clip(c, R.raw.o_warn);
-            steppe.penalty = clip(c, R.raw.o_penalty);
-            steppe.opened = clip(c, R.raw.o_opened);
-            steppe.bonus = clip(c, R.raw.o_bonus);
-            steppe.handWin = clip(c, R.raw.o_handwin);
-            steppe.handLose = clip(c, R.raw.o_handlose);
-            steppe.gameWin = new Clip[]{clip(c, R.raw.o_gamewin), clip(c, R.raw.o_gamewin2)};
-            steppe.gameLose = clip(c, R.raw.o_gamelose);
-            steppe.tick = clip(c, R.raw.o_tick);
+    /** The sounds of a theme; loaded when they are first wanted. */
+    void voices(int skin) {
+        Context c = context;
+        if (skin == Skin.OTAG && steppe == null) {
+            Set s = steppe = new Set();
+            s.table = clip(c, R.raw.o_table1, R.raw.o_table2, R.raw.o_table3, R.raw.o_table4);
+            s.slam = clip(c, R.raw.o_slam1, R.raw.o_slam2);
+            s.click = clip(c, R.raw.o_click1, R.raw.o_click2, R.raw.o_click3);
+            s.select = clip(c, R.raw.o_select);
+            s.start = clip(c, R.raw.o_start);
+            s.warn = clip(c, R.raw.o_warn);
+            s.penalty = clip(c, R.raw.o_penalty);
+            s.opened = clip(c, R.raw.o_opened);
+            s.bonus = clip(c, R.raw.o_bonus);
+            s.handWin = clip(c, R.raw.o_handwin);
+            s.handLose = clip(c, R.raw.o_handlose);
+            s.gameWin = new Clip[]{clip(c, R.raw.o_gamewin), clip(c, R.raw.o_gamewin2)};
+            s.gameLose = clip(c, R.raw.o_gamelose);
+            s.tick = clip(c, R.raw.o_tick);
         }
-        now = on ? steppe : coffee;
+        if (skin == Skin.ROBOT && club == null) {
+            Set s = club = new Set();
+            s.table = clip(c, R.raw.r_table1, R.raw.r_table2, R.raw.r_table3, R.raw.r_table4);
+            s.slam = clip(c, R.raw.r_slam1, R.raw.r_slam2);
+            s.click = clip(c, R.raw.r_click1, R.raw.r_click2, R.raw.r_click3);
+            s.select = clip(c, R.raw.r_select);
+            s.start = clip(c, R.raw.r_start);
+            s.warn = clip(c, R.raw.r_warn);
+            s.penalty = clip(c, R.raw.r_penalty);
+            s.opened = clip(c, R.raw.r_opened);
+            s.bonus = clip(c, R.raw.r_bonus);
+            s.handWin = clip(c, R.raw.r_handwin);
+            s.handLose = clip(c, R.raw.r_handlose);
+            s.gameWin = new Clip[]{clip(c, R.raw.r_gamewin), clip(c, R.raw.r_gamewin2)};
+            s.gameLose = clip(c, R.raw.r_gamelose);
+            s.tick = clip(c, R.raw.r_tick);
+        }
+        now = skin == Skin.OTAG ? steppe : skin == Skin.ROBOT ? club : coffee;
     }
 
     private Clip clip(Context c, int... res) {

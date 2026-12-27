@@ -23,6 +23,8 @@ final class MeetView extends SkinView {
     private final Painter painter;
     private final IntConsumer done;
     private final boolean known;
+    /** Opened from the settings: leads back there. */
+    private final Runnable back;
     private final int own;
     private final Bitmap[][] shots = new Bitmap[N][3];
     private final Bitmap[] soft = new Bitmap[N];
@@ -33,18 +35,19 @@ final class MeetView extends SkinView {
     private boolean swiping;
 
     /** known: the player had the app before; its theme is chosen, and leaving it so changes nothing. */
-    MeetView(Context c, Prefs prefs, Sounds sounds, int theme, boolean known, Painter painter, IntConsumer done) {
+    MeetView(Context c, Prefs prefs, Sounds sounds, int theme, boolean known, Painter painter, IntConsumer done, Runnable back) {
         super(c, Skin.of(Skin.KECE, c, prefs), Show.MENU, sounds, null);
         this.painter = painter;
         this.done = done;
         this.known = known;
+        this.back = back;
         own = chosen = theme;
         pos = theme;
         wait = .35;
         for (int i = 0; i < N; i++) skins[i] = Skin.of(i, c, prefs);
     }
 
-    private static Typeface face(int v) { return v == Skin.TUHAF || v == Skin.MASKE ? Ink.FAT : v == Skin.KAHVE || v == Skin.CINI || v == Skin.OTAG ? Ink.SERIF : Ink.MED; }
+    private static Typeface face(int v) { return v == Skin.TUHAF || v == Skin.MASKE ? Ink.FAT : v == Skin.KAHVE || v == Skin.CINI || v == Skin.OTAG ? Ink.SERIF : v == Skin.ROBOT ? Ink.COND : Ink.MED; }
 
     private void pick(int i) {
         i = Math.max(0, Math.min(N - 1, i));
@@ -106,8 +109,8 @@ final class MeetView extends SkinView {
         }
         s.all(s.lg(0, Ink.H, Ink.rgba(4, 8, 10, .72), Ink.rgba(4, 8, 10, .5), Ink.rgba(4, 8, 10, .82)));
         s.part(part(t, 0), 0, -20, () -> {
-            s.txt(known ? "Yeni masalar geldi" : "Hoş geldin! Masanı seç", 600, 42, 34, Ink.WHITE, Ink.MID, Ink.MED);
-            s.txt(known ? "Beğendiğine geç ya da kendi masanda kal; ayarlardan istediğin an değiştirirsin" : "Beğendiğinle başla, sonra ayarlardan istediğin an değiştirirsin", 600, 70, 18, 0xFFD5DCDA);
+            s.txt(back != null ? "Temanı seç" : known ? "Yeni masalar geldi" : "Hoş geldin! Masanı seç", 600, 42, 34, Ink.WHITE, Ink.MID, Ink.MED);
+            s.txt(back != null ? "Kaydır, resimlere bak, beğendiğine geç" : known ? "Beğendiğine geç ya da kendi masanda kal; ayarlardan istediğin an değiştirirsin" : "Beğendiğinle başla, sonra ayarlardan istediğin an değiştirirsin", 600, 70, 18, 0xFFD5DCDA);
         });
 
         double e = Math.max(0, s.now - at);
@@ -148,6 +151,11 @@ final class MeetView extends SkinView {
             return;
         }
 
+        if (back != null) {
+            s.dot(48, 46, 24, s.key("Geri", 18, 16, 60, 60, back) ? SUN : Ink.white(.16));
+            s.ico("back", 47, 46, 24, Ink.WHITE, 3);
+        }
+
         // the pictures of the chosen one
         double[] w = {70, 102, 104};
         double xx = 600 - (w[0] + w[1] + w[2] + 16) / 2;
@@ -163,7 +171,7 @@ final class MeetView extends SkinView {
             if (Look.slanted(chosen)) a = Ink.up(a);
             double ww = s.txt(a, 600, 417, 32, Ink.WHITE, Ink.MID, face(chosen));
             s.txt(Skin.ABOUT[chosen][1], 600, 444, 18.5, 0xFFE6EBE9);
-            String tag = known && chosen == own ? "Senin masan" : chosen == Skin.KAHVE ? "Önerilen" : null;
+            String tag = known && chosen == own ? back != null ? "Şimdiki" : "Senin masan" : chosen == Skin.KAHVE ? "Önerilen" : null;
             if (tag != null) {
                 double tw = s.wid(tag, 15, Ink.MED) + 24, tx = 600 + ww / 2 + 16;
                 s.rr(tx, 395, tw, 25, 12.5); s.fill(SUN);
@@ -174,7 +182,7 @@ final class MeetView extends SkinView {
             // the key looks as it does in the chosen theme
             Skin k = skins[chosen];
             k.join(s);
-            k.startKey(Skin.ABOUT[chosen][0] + (known && chosen == own ? " ile devam et" : " ile başla"), 435, 457, 330, 54, () -> { if (shots[chosen][1] == null) shoot(chosen, 1); gone = s.now; });
+            k.startKey(Skin.ABOUT[chosen][0] + (back != null ? " temasını seç" : (known && chosen == own ? " ile devam et" : " ile başla")), 435, 457, 330, 54, () -> { if (shots[chosen][1] == null) shoot(chosen, 1); gone = s.now; });
             s.spots.addAll(k.spots);
             for (int d = -1; d < 2; d += 2) {
                 boolean off = chosen + d < 0 || chosen + d >= N;

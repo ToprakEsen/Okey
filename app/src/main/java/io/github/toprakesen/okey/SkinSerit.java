@@ -184,7 +184,7 @@ final class SkinSerit extends Skin {
                 column(x, 68, w, 458, LC[k], .22, false);
                 ico(q.icon, x + 31, 106, 25, LC[k], 2.2);
                 txt(q.name, x + 54, 114, 22, WHITE, LEFT, MED);
-                rows(q.rows, x + 18, 130, w - 36, 390, 0, t, 84, false, true, 0, null);
+                rows(q.rows, x + 18, 130, w - 36, 390, 0, t, 84, true, 0, null);
             });
         }
     }
@@ -214,7 +214,7 @@ final class SkinSerit extends Skin {
             rr(764, 24, 412, 492, 18); fill(SHEET);
             column(764, 24, 412, 492, LC[0], .14, false);
             txt("Ses", 786, 80, 30, WHITE, LEFT, MED);
-            rows(audio, 786, 100, 368, 400, 0, t, 84, false, true, 0, null);
+            rows(audio, 786, 100, 368, 400, 0, t, 84, true, 0, null);
         });
     }
 

@@ -28,7 +28,7 @@ final class Look {
 
     /** The main key per theme: top, bottom, letters, and (slanted) the plate under it. */
     private static final int[][] KEYS = {{0xFFF3D58A, 0xFFC08F38, 0xFF2D1A05, 0}, {0xFFF6CF7C, 0xFFD99A33, 0xFF1C1408, 0}, {0xFFB5382A, 0xFF96241A, 0xFFFFFFFF, 0},
-            {0xFFDD4A38, 0xFFC5301F, 0xFFFFFFFF, 0}, {0xFFF0C56F, 0xFFF0C56F, 0xFF201602, 0}, {0xFFFFF07A, 0xFFFFB400, 0xFF140820, 0xFFFF2E8A}, {0xFFE4001B, 0xFFC90018, 0xFFFFFFFF, 0xFFFDFCF8}};
+            {0xFFDD4A38, 0xFFC5301F, 0xFFFFFFFF, 0}, {0xFFF0C56F, 0xFFF0C56F, 0xFF201602, 0}, {0xFFFFF07A, 0xFFFFB400, 0xFF140820, 0xFFFF2E8A}, {0xFFE4001B, 0xFFC90018, 0xFFFFFFFF, 0xFFFDFCF8}, {0xFFFFE08A, 0xFFD9972A, 0xFF241503, 0}};
     static int[] key() { return KEYS[skin]; }
     /** The dark ground of slanted cards and keys. */
     static int ink(int alpha) { return alpha << 24 | (skin == Skin.TUHAF ? 0x12061F : 0x0B0B0D); }

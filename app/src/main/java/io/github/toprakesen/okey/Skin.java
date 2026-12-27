@@ -21,8 +21,8 @@ import io.github.toprakesen.okey.game.Tile;
  * main menu, settings, pause and end screens (shown by SkinView). Subclasses only draw.
  */
 abstract class Skin extends Ink {
-    static final int KAHVE = 0, KECE = 1, OTAG = 2, CINI = 3, SERIT = 4, TUHAF = 5, MASKE = 6;
-    static final String[] NAMES = {"Kahve", "Keçe", "Otağ", "Çini", "Şerit", "Tuhaf", "Maske"};
+    static final int KAHVE = 0, KECE = 1, OTAG = 2, CINI = 3, SERIT = 4, TUHAF = 5, MASKE = 6, ROBOT = 7;
+    static final String[] NAMES = {"Kahve", "Keçe", "Otağ", "Çini", "Şerit", "Tuhaf", "Maske", "Robot"};
     /** Name and description on the introduction. */
     static final String[][] ABOUT = {
             {"Kahvehane", "Ahşap masa, pirinç tuşlar, tüten çay. Skor kâğıda elle yazılır."},
@@ -31,10 +31,11 @@ abstract class Skin extends Ink {
             {"Çini", "Kobalt mavisi, laleler, turkuaz ıstaka. İznik çinilerinden."},
             {"Şerit", "Süs yok, her oyuncuya ayrı bir sütun. En sade ve en okunaklısı."},
             {"Tuhaf", "Manga panelleri, arkanda dikilen bir hayalet, yumruk yağmuru, duran zaman."},
-            {"Maske", "Kesik harfler, maskeler, kırmızı ve siyah. Kalpleri değil, eli çal."}};
+            {"Maske", "Kesik harfler, maskeler, kırmızı ve siyah. Kalpleri değil, eli çal."},
+            {"Robot", "Krom ve altın kasklar, dönen plaklar, ışıktan bir piramit. Müziğin sesi açık."}};
     /** The cloth of cards and pages: top, middle, bottom. */
     private static final int[][] CLOTH = {{0xFF4A2C15, 0xFF3A2110, 0xFF241309}, null, {0xFF26406A, 0xFF1C3050, 0xFF121F36},
-            {0xFF1D58AD, 0xFF113D85, 0xFF0A2657}, {0xFF2A3034, 0xFF20262A, 0xFF171B1D}, {0xFF4A2391, 0xFF35166F, 0xFF1F0A4D}, {0xFF1D1D22, 0xFF131317, 0xFF0B0B0D}};
+            {0xFF1D58AD, 0xFF113D85, 0xFF0A2657}, {0xFF2A3034, 0xFF20262A, 0xFF171B1D}, {0xFF4A2391, 0xFF35166F, 0xFF1F0A4D}, {0xFF1D1D22, 0xFF131317, 0xFF0B0B0D}, {0xFF23263A, 0xFF171928, 0xFF0B0C14}};
 
     static int[] cloth(int skin, int theme) { return CLOTH[skin] != null ? CLOTH[skin] : Look.cloth(theme); }
 
@@ -48,6 +49,7 @@ abstract class Skin extends Ink {
             case CINI: s = new SkinCini(); break;
             case SERIT: s = new SkinSerit(); break;
             case MASKE: s = new SkinMaske(); break;
+            case ROBOT: s = new SkinRobot(); break;
             default: s = new SkinKahve(); i = KAHVE;
         }
         s.id = i;
@@ -165,14 +167,13 @@ abstract class Skin extends Ink {
     static final class Row {
         static final int LEVELS = 0, TOGGLE = 1, FACE = 2, NAME = 3;
         final int kind;
+        /** about of a NAME: what stands on the key instead of the player's name. */
         final String label, about;
         final String[] opts;
         final IntSupplier get;
         final IntConsumer set;
         /** Not in force now. */
         BooleanSupplier faint = () -> false;
-        /** Needs a line of its own for its choices. */
-        boolean wide;
         Row(int kind, String label, String about, String[] opts, IntSupplier get, IntConsumer set) {
             this.kind = kind; this.label = label; this.about = about; this.opts = opts; this.get = get; this.set = set;
         }
@@ -307,13 +308,12 @@ abstract class Skin extends Ink {
         dot(x + 15 + 28 * p, y, 12, knob);
     }
 
-    static double weigh(Row r, boolean st, boolean wide) { return r.kind == Row.FACE ? st ? 2.4 : 2.7 : r.wide && st ? 1.4 : r.wide && wide ? 1.5 : 1; }
+    static double weigh(Row r, boolean st) { return r.kind == Row.FACE ? st ? 2.4 : 2.7 : 1; }
 
     /** st: the choices stand under the name. */
     private void row(Row o, double x, double y, double w, double h, double lw, boolean st) {
         float keep = ga;
         if (o.faint.getAsBoolean()) ga *= .4f;
-        if (o.wide && !st) lw = Math.min(lw, 104); // a short name: more room for the many choices
         double yc = y + h / 2, ox = st ? x : x + lw, ow = st ? w : w - lw, oy = st ? y + h * .68 : yc;
         lab(o.label, x, st ? y + h * (o.kind == Row.FACE ? .1 : .3) : yc + 6, st ? (o.kind == Row.TOGGLE ? w - 80 : w) : lw - 14);
         int v = o.get.getAsInt();
@@ -330,10 +330,11 @@ abstract class Skin extends Ink {
                 if (on > .05) ring(cx, cy, r * 1.16, 1, fr[0], 2.2 * on, 0);
             }
         } else if (o.kind == Row.NAME) {
-            boolean hit = key(o.label + ": " + name[0], ox, oy - h * .42, ow, h * .84, () -> o.set.accept(0));
+            String says = o.about != null ? o.about : name[0];
+            boolean hit = key(o.label + ": " + says, ox, oy - h * .42, ow, h * .84, () -> o.set.accept(0));
             double fw = Math.min(ow, 300);
             track(ox, oy, fw, 1, 0);
-            opt(name[0], ox + fw / 2, oy, fw, true, hit, 1);
+            opt(says, ox + fw / 2, oy, fw, true, hit, 1);
         } else if (o.kind == Row.LEVELS) {
             // many choices in a narrow column: on two lines
             int n = o.opts.length, lines = st && ow < 300 && n > 5 ? 2 : 1, each = (n + lines - 1) / lines;
@@ -367,19 +368,18 @@ abstract class Skin extends Ink {
     /** How far to the right a line may go at a height; for slanted panels. */
     interface Edge { double at(double y); }
 
-    void rows(List<Row> list, double x, double y, double w, double h, double lw, double t, double max, boolean wide, boolean st, double from, Edge edge) {
+    void rows(List<Row> list, double x, double y, double w, double h, double lw, double t, double max, boolean st, double from, Edge edge) {
         double need = 0;
-        for (Row r : list) need += weigh(r, st, wide);
+        for (Row r : list) need += weigh(r, st);
         double rh = Math.min(max, h / need), yy = y;
         for (int i = 0; i < list.size(); i++) {
             Row r = list.get(i);
-            boolean big = !st && r.wide && wide;
-            double rowH = rh * weigh(r, st, wide), at = yy;
-            part(en(i, t), from, 0, () -> row(r, x, at, edge != null ? edge.at(at) - x : w, rowH, lw, st || big));
+            double rowH = rh * weigh(r, st), at = yy;
+            part(en(i, t), from, 0, () -> row(r, x, at, edge != null ? edge.at(at) - x : w, rowH, lw, st));
             yy += rowH;
         }
     }
-    void rows(List<Row> list, double x, double y, double w, double h, double lw, double t, double max) { rows(list, x, y, w, h, lw, t, max, false, false, 40, null); }
+    void rows(List<Row> list, double x, double y, double w, double h, double lw, double t, double max) { rows(list, x, y, w, h, lw, t, max, false, 40, null); }
     void line(Row r, double x, double y, double w, double h, double lw) { row(r, x, y, w, h, lw, false); }
 
     // ------------------------------------------------------------------ parts of the end screens

@@ -161,6 +161,51 @@ class Ink {
         p.close();
     }
 
+    private static final Map<String, Path> OUTLINES = new HashMap<>();
+    /** The current shape from the path language of SVG. */
+    void svg(String s) {
+        Path o = OUTLINES.get(s);
+        if (o == null) OUTLINES.put(s, o = Art.shape(s));
+        p.set(o);
+    }
+
+    private static final String DIGITS = "0123456789OKEY";
+    private static final String[] SEGMENTS = {"abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg", "abcdef", "efk", "afged", "fgbcd"};
+
+    /** A number of seven wide bars as the current shape, h high and at most max wide; false: not a number. */
+    boolean bars(String s, double cx, double cy, double h, double max) {
+        double wide = -15;
+        for (char c : s.toCharArray()) { if (DIGITS.indexOf(c) < 0) return false; wide += c == '1' ? 39 : 75; }
+        double v = h / 100, u = Math.min(v, max / wide), x = -wide / 2, t = 22, e = 1.2, k = t * .36, m = t / 2;
+        p.rewind();
+        for (char c : s.toCharArray()) {
+            String on = SEGMENTS[DIGITS.indexOf(c)];
+            double a = x, b = x + (c == '1' ? 24 : 60);
+            boolean mid = on.indexOf('g') >= 0;
+            double top = c == '1' || c == '4' || c == 'Y' || c == 'K' ? 0 : k + e, low = c == '1' || c == '4' || c == '7' || c == 'K' ? 100 : 100 - k - e;
+            for (char q : on.toCharArray()) switch (q) {
+                case 'a': bar(cx, cy, u, v, a + k + e, 0, b - k - e, 0, b - e * .4, k, b - t - e, t, a + t + e, t, a + e * .4, k); break;
+                case 'd': bar(cx, cy, u, v, a + k + e, 100, b - k - e, 100, b - e * .4, 100 - k, b - t - e, 100 - t, a + t + e, 100 - t, a + e * .4, 100 - k); break;
+                case 'g': bar(cx, cy, u, v, a + m + e, 50, a + t + e, 50 - m * .94, b - t - e, 50 - m * .94, b - m - e, 50, b - t - e, 50 + m * .94, a + t + e, 50 + m * .94); break;
+                case 'k':
+                    bar(cx, cy, u, v, b - 20, 0, b + 4, 0, a + t + 22, 50, a + t + e, 50);
+                    bar(cx, cy, u, v, a + t + e, 50, a + t + 22, 50, b + 4, 100, b - 20, 100);
+                    break;
+                default:
+                    int d = q == 'f' || q == 'e' ? 1 : -1;
+                    double o = d > 0 ? a : b;
+                    if (q == 'f' || q == 'b') bar(cx, cy, u, v, o, top, o + d * t, top > 0 ? t + e : 0, o + d * t, mid ? 50 - m - e : 50 - e, o + d * m * .9, 50 - e, o, 50 - e);
+                    else bar(cx, cy, u, v, o, low, o + d * t, low < 100 ? 100 - t - e : 100, o + d * t, mid ? 50 + m + e : 50 + e, o + d * m * .9, 50 + e, o, 50 + e);
+            }
+            x = b + 15;
+        }
+        return true;
+    }
+    private void bar(double cx, double cy, double u, double v, double... a) {
+        for (int i = 0; i < a.length; i += 2) if (i == 0) m(cx + a[0] * u, cy + (a[1] - 50) * v); else l(cx + a[i] * u, cy + (a[i + 1] - 50) * v);
+        p.close();
+    }
+
     // ------------------------------------------------------------------ paint
 
     void fill(int c) { fp.setShader(null); fp.setColor(seen(c)); g.drawPath(p, fp); }

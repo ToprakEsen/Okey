@@ -79,7 +79,7 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private Game game;
     private GameView gameView;
-    private boolean demo, inSettings;
+    private boolean demo, inSettings, picking;
     private Kind kind = Kind.NORMAL;
     private int level;
     private DailyLog daily;
@@ -291,11 +291,11 @@ public final class MainActivity extends Activity implements GameView.Host {
         ambience.music(prefs.sound() ? prefs.music() : 0);
     }
 
-    /** Each theme has its sounds: Otağ those of the steppe, the others those of the coffeehouse. */
+    /** Each theme has its sounds: Otağ those of the steppe, Robot those of a club, the others those of the coffeehouse. */
     private void voices() {
         sounds.stopTune();
-        sounds.steppe(Look.skin == Skin.OTAG);
-        ambience.steppe(Look.skin == Skin.OTAG);
+        sounds.voices(Look.skin);
+        ambience.voices(Look.skin);
     }
 
     /** Keeps the running game so the menu can offer "Devam Et" (also after Android closed the app). */
@@ -368,6 +368,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         sounds.stopTune();
         leaveGame();
         if (!demo && prefs.daySkin() && Look.skin != prefs.skinNow()) { Look.use(prefs.skinNow()); voices(); }
+        picking = false;
         inSettings = false;
         setBackHandler(false);
         keceMenu = null;
@@ -423,7 +424,12 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     /** The first start: the themes introduce themselves. Who played before keeps the own one unless another is chosen. */
-    private void showMeet(boolean known) {
+    private void showMeet(boolean known) { showThemes(known, false); }
+
+    /** The themes in a row; pick: from the settings, and back to them. */
+    private void showThemes(boolean known, boolean pick) {
+        keceSettings = null;
+        picking = pick;
         final Game sample = sampleGame();
         go(new MeetView(this, prefs, sounds, known ? Look.skin : Skin.KAHVE, known, (v, what, c, w, h, soft) -> {
             Skin s = Skin.of(v, this, prefs);
@@ -446,18 +452,22 @@ public final class MainActivity extends Activity implements GameView.Host {
                 s.title = "Oyun durdu";
                 s.about = "101, el 1/3";
                 s.accent = "Sıra sende";
-                s.audio.addAll(soundRows());
+                s.audio.addAll(soundRows(v));
                 s.blur = soft;
                 s.pause(9);
             }
             c.restore();
         }, i -> {
+            if (pick) {
+                if (i == Look.skin && !prefs.daySkin()) showSettings(); else changeSkin(i);
+                return;
+            }
             if (!demo) { prefs.skin(i); prefs.daySkin(false); prefs.themesShown(true); }
             Look.use(i);
             voices();
             showMenu();
             if (!demo) offerLesson();
-        }));
+        }, pick ? this::showSettings : null));
     }
 
     /** A hand in full swing, the human to play, for the pictures of the tables. */
@@ -627,6 +637,7 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private void goBack() {
         if (keceSettings != null) { sounds.click(); keceSettings.close(); }
+        else if (picking) { sounds.click(); showSettings(); }
         else if (inSettings) showMenu();
         else onMenu();
     }
@@ -665,7 +676,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         s.title = kind == Kind.LESSON ? "Ders durdu" : "Oyun durdu";
         s.about = kind == Kind.LESSON ? "101 öğreniyorsun" : where();
         if (game.phase == Game.Phase.DRAW || game.phase == Game.Phase.PLAY) s.accent = game.turn == 0 ? "Sıra sende" : "Sıra: " + game.players[game.turn].name;
-        s.audio.addAll(soundRows());
+        s.audio.addAll(soundRows(Look.skin));
         final GameView table = gameView;
         final SkinView p = new SkinView(this, s, SkinView.Show.PAUSE, sounds, table);
         table.pause(true);
@@ -696,10 +707,10 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     /** Sound on or off, and how loud the coffeehouse and the music are. */
-    private List<Skin.Row> soundRows() {
+    private List<Skin.Row> soundRows(int skin) {
         List<Skin.Row> l = new ArrayList<>();
         l.add(toggleRow("Ses", null, prefs::sound, this::soundOn));
-        l.add(levelRow(Look.skin == Skin.OTAG ? "Bozkır yeli" : "Uğultu", LOUDNESS, prefs::murmur, i -> { prefs.murmur(i); ambient(); }));
+        l.add(levelRow(skin == Skin.OTAG ? "Bozkır yeli" : skin == Skin.ROBOT ? "Kulüp sesi" : "Uğultu", LOUDNESS, prefs::murmur, i -> { prefs.murmur(i); ambient(); }));
         l.add(levelRow("Müzik", LOUDNESS, prefs::music, i -> { prefs.music(i); ambient(); }));
         for (int i = 1; i < 3; i++) l.get(i).faint = () -> !prefs.sound();
         return l;
@@ -1403,7 +1414,8 @@ public final class MainActivity extends Activity implements GameView.Host {
 
         KeceSettings.Page look = s.page("Görünüm", Marks.BRUSH, null, 0xFFD98200);
         Runnable tiles = () -> s.tiles(prefs.tiles(), prefs.bigTiles(), prefs.okeyDown());
-        look.levels("Arayüz", looks(), prefs.daySkin() ? Skin.NAMES.length : Skin.KECE, i -> { if (i != (prefs.daySkin() ? Skin.NAMES.length : Skin.KECE)) changeSkin(i); });
+        look.open("Tema", themeKey(), this::pickTheme);
+        look.toggle("Her gün başka tema", "Kendiliğinden değişir", prefs.daySkin(), this::everyDay);
         look.levels("Masa rengi", Themes.NAMES, prefs.theme(), i -> { prefs.theme(i); s.theme(i); });
         look.levels("Istaka", Themes.RACKS, prefs.rack(), i -> { prefs.rack(i); s.rack(i); });
         look.levels("Taşlar", Themes.TILES, prefs.tiles(), i -> { prefs.tiles(i); TileArt.style = i; tiles.run(); });
@@ -1434,16 +1446,26 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private static final int[] HANDS = {1, 3, 5, 7, 9}, POINTS = {10, 20, 30}, SECONDS = {0, 15, 30, 60};
 
-    /** The themes, and at the end another one every day. */
-    private static String[] looks() {
-        String[] s = java.util.Arrays.copyOf(Skin.NAMES, Skin.NAMES.length + 1);
-        s[Skin.NAMES.length] = "Her gün";
-        return s;
+    private static String themeKey() { return Skin.ABOUT[Look.skin][0] + " · Tema seç"; }
+
+    private void pickTheme() {
+        settingsTab = 2;
+        showThemes(true, true);
     }
 
     private void changeSkin(int i) {
-        prefs.daySkin(i == Skin.NAMES.length);
-        if (i < Skin.NAMES.length) prefs.skin(i);
+        prefs.daySkin(false);
+        prefs.skin(i);
+        newSkin();
+    }
+
+    /** Another theme every day; without it the chosen one comes back. */
+    private void everyDay(boolean on) {
+        prefs.daySkin(on);
+        if (Look.skin != prefs.skinNow()) newSkin();
+    }
+
+    private void newSkin() {
         Look.use(prefs.skinNow());
         voices();
         settingsTab = 2;
@@ -1455,6 +1477,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     /** A page of its own; every change is kept at once. */
     private void showSettings() {
         keceSettings = null;
+        picking = false;
         if (Look.skin == Skin.KECE) { showKeceSettings(); return; }
         final Skin s = skin();
         Skin.Tab you = new Skin.Tab("Oyuncu", "person"), play = new Skin.Tab("Oyun", "cards"), look = new Skin.Tab("Görünüm", "brush"), more = new Skin.Tab("Ses", "note");
@@ -1471,9 +1494,8 @@ public final class MainActivity extends Activity implements GameView.Host {
         play.rows.add(toggleRow("Katlamalı 101", "Her açış bir öncekini geçmeli", prefs::doubling, prefs::doubling));
         play.rows.add(toggleRow("Okeyi kaptırana ceza", "Rakip okeyini alırsa 101 yazar", prefs::okeyPenalty, prefs::okeyPenalty));
 
-        Skin.Row themes = levelRow("Arayüz", looks(), () -> prefs.daySkin() ? Skin.NAMES.length : Look.skin, i -> { if (i != (prefs.daySkin() ? Skin.NAMES.length : Look.skin)) changeSkin(i); });
-        themes.wide = true;
-        look.rows.add(themes);
+        look.rows.add(new Skin.Row(Skin.Row.NAME, "Tema", themeKey(), null, () -> 0, v -> pickTheme()));
+        look.rows.add(toggleRow("Her gün başka tema", "Kendiliğinden değişir", prefs::daySkin, this::everyDay));
         if (Look.skin == Skin.KAHVE) {
             look.rows.add(levelRow("Masa rengi", Themes.NAMES, prefs::theme, prefs::theme));
             look.rows.add(levelRow("Istaka", Themes.RACKS, prefs::rack, prefs::rack));
@@ -1482,7 +1504,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         look.rows.add(toggleRow("Büyük rakamlar", "Uzaktan kolay okunur", prefs::bigTiles, on -> { prefs.bigTiles(on); s.art.big = on; s.drop(); }));
         look.rows.add(toggleRow("Okeyi ters tut", "Istakada yüzü kapalı durur", prefs::okeyDown, prefs::okeyDown));
 
-        more.rows.addAll(soundRows());
+        more.rows.addAll(soundRows(Look.skin));
         Skin.Row tune = levelRow("Oyunu kazanınca", Sounds.tunes(), prefs::winTune, i -> { prefs.winTune(i); sounds.tune = i; sounds.game(true, 0); });
         tune.faint = () -> !prefs.sound();
         more.rows.add(tune);
