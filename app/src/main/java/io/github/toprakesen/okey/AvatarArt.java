@@ -48,7 +48,30 @@ final class AvatarArt {
             new Look("Şapkalı", false, 1, 3, false, false, CAP, 0xFFB23A3A),
             new Look("Başörtülü, gözlüklü", false, 0, 1, false, true, SCARF, 0xFF8A5AA8),
     };
-    static final int COUNT = MINE.length;
+    /** After the faces come the icons of the theme in use: the same number is another picture in every theme. */
+    static final int FACES = MINE.length, COUNT = FACES + Art.ICONS;
+
+    /** Both kinds, for choosing. */
+    static final String[] GROUPS = {"Yüzler", "Tema simgeleri"};
+
+    /** What the human has chosen, and the last face: where a theme needs a head on shoulders. */
+    private static int me, myFace;
+    static void choose(int avatar, int face) { me = avatar; myFace = face; }
+
+    /** Whose icons; -1 = of the theme in use. */
+    int theme = -1;
+    private int whose() { return theme >= 0 ? theme : Art.now(); }
+
+    /** The icon of a computer player, none of those taken (bits). Kahvehane's are people: men and women get their own. */
+    int iconFor(String name, int taken) {
+        int n = Math.floorMod(name.hashCode(), BOTS.length);
+        for (int i = 0; i < BOTS.length; i++) if (BOTS[i].name.equals(name)) n = i;
+        boolean woman = BOTS[n].longHair || BOTS[n].extra == SCARF;
+        int[] own = whose() != Skin.KAHVE ? new int[0] : woman ? new int[]{4, 5, 6} : new int[]{0, 1, 2, 3, 7, 8};
+        for (int i = 0; i < own.length; i++) { int k = own[(n + i) % own.length]; if ((taken >> k & 1) == 0) return k; }
+        for (int i = 0; i < Art.ICONS; i++) { int k = (n * 3 + 9 + i) % Art.ICONS; if ((taken >> k & 1) == 0) return k; }
+        return 0;
+    }
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
@@ -61,9 +84,9 @@ final class AvatarArt {
         line.setStrokeCap(Paint.Cap.ROUND);
     }
 
-    private static Look mine(int i) { return MINE[i >= 0 && i < COUNT ? i : 0]; }
+    private static Look mine(int i) { return MINE[i >= 0 && i < FACES ? i : myFace]; }
 
-    static String describe(int i) { return mine(i).name; }
+    static String describe(int i) { return i >= FACES ? Art.iconName(Art.now(), i - FACES) : mine(i).name; }
     static boolean longHair(int i) { return mine(i).longHair; }
 
     /** A whole portrait: seat-coloured ring, darker disc, face. mine < 0: the computer player of that name. */
@@ -71,6 +94,10 @@ final class AvatarArt {
 
     /** color: the shirt; ring and inner: the disc behind the face, 0 = none. */
     void portrait(Canvas c, float x, float y, float rad, String name, int mine, int color, int ring, int inner) {
+        if (ring != 0 || inner != 0) {
+            int icon = mine >= FACES ? mine - FACES : mine < 0 && me >= FACES ? iconFor(name, 1 << me - FACES) : -1;
+            if (icon >= 0) { Art.icon(c, x, y, rad, whose(), icon, color == TileArt.GOLD ? 0 : color); return; }
+        }
         if (ring != 0) { fill.setColor(ring); c.drawCircle(x, y, rad, fill); }
         if (inner != 0) { fill.setColor(inner); c.drawCircle(x, y, rad * 0.88f, fill); }
         if (mine >= 0) face(c, x, y, rad * 0.88f, mine(mine), color);

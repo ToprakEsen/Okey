@@ -70,36 +70,6 @@ final class SkinOtag extends Skin {
         }
     }
 
-    /** A rectangle whose corners are n steps of size s. */
-    private void steps(double x, double y, double w, double h, double s, int n) {
-        double r = x + w, b = y + h, q = n * s;
-        p.rewind();
-        m(x + q, y); l(r - q, y);
-        for (int i = 0; i < n; i++) { l(r - (n - i) * s, y + (i + 1) * s); l(r - (n - i - 1) * s, y + (i + 1) * s); }
-        l(r, b - q);
-        for (int i = 0; i < n; i++) { l(r - (i + 1) * s, b - (n - i) * s); l(r - (i + 1) * s, b - (n - i - 1) * s); }
-        l(x + q, b);
-        for (int i = 0; i < n; i++) { l(x + (n - i) * s, b - (i + 1) * s); l(x + (n - i - 1) * s, b - (i + 1) * s); }
-        l(x, y + q);
-        for (int i = 0; i < n; i++) { l(x + (i + 1) * s, y + (n - i) * s); l(x + (i + 1) * s, y + (n - i - 1) * s); }
-        p.close();
-    }
-
-    private static BitmapShader threads;
-    /** Warp and weft over the current shape. */
-    private void woof() {
-        if (threads == null) {
-            Bitmap b = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(b);
-            Paint t = new Paint();
-            t.setColor(black(.1)); c.drawRect(0, 0, 8, 1.5f, t); c.drawRect(0, 4, 8, 5.5f, t);
-            t.setColor(rgba(255, 240, 210, .07)); c.drawRect(0, 2, 8, 3.5f, t); c.drawRect(0, 6, 8, 7.5f, t);
-            t.setColor(black(.07)); c.drawRect(0, 0, 1, 4, t); c.drawRect(4, 4, 5, 8, t);
-            threads = repeat(b);
-        }
-        fill(threads);
-    }
-
     /** A row of steps along an edge; d: 1 hangs down, -1 stands up. */
     private void teeth(double a, double b, double y, double s, int c, int d) {
         for (double x = a; x < b; x += s * 6) for (int i = 0; i < 3; i++) {

@@ -130,7 +130,11 @@ final class KeceSettings extends ViewGroup {
 
         void name(Consumer<String> onChange) { add(new NameRow(onChange)); }
 
-        void faces(IntConsumer onPick) { add(new FaceRow(onPick)); }
+        void faces(IntConsumer onPick) {
+            FaceRow[] row = {null};
+            levels("Simge", AvatarArt.GROUPS, avatar / AvatarArt.FACES, i -> row[0].show(i));
+            add(row[0] = new FaceRow(onPick));
+        }
     }
 
     /** Opens on the given page. */
@@ -794,7 +798,7 @@ final class KeceSettings extends ViewGroup {
 
         FaceRow(IntConsumer onPick) {
             super("Avatarın");
-            tall = 150;
+            tall = 158;
             for (int i = 0; i < faces.length; i++) {
                 final int k = i;
                 faces[i] = new Fx.Face(getContext(), i);
@@ -812,12 +816,16 @@ final class KeceSettings extends ViewGroup {
                 });
                 addView(faces[i]);
             }
+            show(avatar / AvatarArt.FACES);
         }
 
+        /** The faces, or the icons of the theme. */
+        void show(int group) { for (int i = 0; i < faces.length; i++) faces[i].setVisibility(i / AvatarArt.FACES == group ? VISIBLE : INVISIBLE); }
+
         @Override protected void onLayout(boolean changed, int l, int t, int right, int b) {
-            int n = faces.length / 2;
+            int n = AvatarArt.FACES / 2;
             float w = (wide() - from() + 6) / n, h = high() / 2;
-            for (int i = 0; i < faces.length; i++) put(faces[i], from() - 6 + i % n * w, i / n * h, from() - 6 + (i % n + 1) * w, (i / n + 1) * h);
+            for (int i = 0; i < faces.length; i++) put(faces[i], from() - 6 + i % n * w, i / n % 2 * h, from() - 6 + (i % n + 1) * w, (i / n % 2 + 1) * h);
         }
 
         @Override protected void onDraw(Canvas c) {

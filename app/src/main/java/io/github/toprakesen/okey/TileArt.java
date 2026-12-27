@@ -35,6 +35,15 @@ final class TileArt {
     private static final int[][] FACE = {{0xFFFFFDF5, 0xFFF8F0DC, 0xFFEBDDBD}, {0xFFFFFFFF, 0xFFF7F9FB, 0xFFE3E8ED}, {0xFF4C545E, 0xFF3B424B, 0xFF2C323A}};
     private static final int[][] SIDE = {{0xFFE9DCBC, 0xFFCDB98C, 0xFF9A8354}, {0xFFDDE3E9, 0xFFB9C2CB, 0xFF87929D}, {0xFF2C323A, 0xFF1F242A, 0xFF12151A}};
 
+    /** Themes.TILES: every theme has tiles of its own (Art). */
+    static final int THEMED = 3;
+    /** Whose tiles; -1 = of the theme in use. */
+    int theme = -1;
+    /** The next tile gets the edge of the okey (only THEMED). */
+    boolean rim;
+    boolean themed() { return style == THEMED; }
+    private int whose() { return theme >= 0 ? theme : Look.skin; }
+
     /** Larger numbers without the dot, easier to read. */
     boolean big;
     /** For tiles in flight, whose size changes every frame: reuse a few sizes instead of painting each. */
@@ -61,10 +70,12 @@ final class TileArt {
     }
 
     void faceOf(Canvas c, RectF r, int color, int number, boolean glow, boolean selected, float alpha) {
+        rim = glow;
         stamp(c, r, color < 0 ? "*" : Integer.toString(number), color, alpha);
+        rim = false;
         float w = r.width(), depth = depth(r.height()), rad = w * 0.15f;
         int a = (int) (alpha * 255);
-        if (glow) {
+        if (glow && !themed()) {
             ring.setColor(GOLD);
             ring.setAlpha(a);
             ring.setStrokeWidth(w * 0.07f);
@@ -79,7 +90,19 @@ final class TileArt {
         ring.setColor(0xFF3FD0F0);
         ring.setAlpha(alpha);
         ring.setStrokeWidth(w * 0.09f);
-        c.drawRoundRect(r, w * 0.15f, w * 0.15f, ring);
+        drawEdge(c, r, 0);
+    }
+
+    private final Path edge = new Path();
+    /** The outline of a tile, o further out. */
+    private void drawEdge(Canvas c, RectF r, float o) {
+        if (themed()) {
+            Art.edge(edge, r.left, r.top, r.width(), r.height(), whose(), o);
+            c.drawPath(edge, ring);
+            return;
+        }
+        float rad = r.width() * 0.15f + Math.max(0, o);
+        c.drawRoundRect(r.left - o, r.top - o, r.right + o, r.bottom + o, rad, rad, ring);
     }
 
     /** The okey turned over on the rack. */
@@ -103,10 +126,16 @@ final class TileArt {
         if (moving) w = (w + 39) / 40 * 40;
         int h = Math.round(w * r.height() / r.width());
         boolean large = big && !label.isEmpty() && Character.isDigit(label.charAt(0));
-        String key = label + '/' + color + '/' + style + '/' + large + '/' + w + 'x' + h;
+        String key = label + '/' + color + '/' + (themed() ? THEMED + whose() * 2 + (rim ? 1 : 0) : style) + '/' + large + '/' + w + 'x' + h;
         Bitmap b = CACHE.get(key);
         if (b == null) {
-            b = paint(w, h, label, color, large, style >= 0 && style < FACE.length ? style : 0);
+            if (themed()) {
+                float pad = w * PAD;
+                b = Bitmap.createBitmap(Math.round(w + pad * 2), Math.round(h + pad * 2), Bitmap.Config.ARGB_8888);
+                Canvas on = new Canvas(b);
+                on.translate(pad, pad);
+                Art.tile(on, w, whose(), label, color, large, rim);
+            } else b = paint(w, h, label, color, large, style >= 0 && style < FACE.length ? style : 0);
             CACHE.put(key, b);
         }
         float pad = r.width() * PAD;
@@ -170,7 +199,7 @@ final class TileArt {
             int green = dark ? 0xFF63D592 : GREEN;
             engrave(c, ringPath(cx, cy, sr, sr * 0.88f), green, w, dark);
             engrave(c, star(cx, cy, sr * 0.72f), green, w, dark);
-        } else if (!label.isEmpty()) {
+        } else if (!label.trim().isEmpty()) {
             Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
             t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
             t.setTextSize(h);
@@ -238,19 +267,16 @@ final class TileArt {
     }
     /** Fits a meld on the table (işlek): a glowing green rim and a small tab with an arrow towards the table; gold when it takes an okey. */
     void islekMark(Canvas c, RectF r, float pulse, boolean okey) {
-        float w = r.width(), rad = w * 0.15f;
+        float w = r.width();
         ring.setColor(okey ? 0xFFFFC234 : 0xFF4FD37A);
         for (int i = 3; i >= 1; i--) {
             ring.setAlpha((int) ((26 + 26 * pulse) * (4 - i) / 2f));
             ring.setStrokeWidth(w * 0.05f * i);
-            float o = w * 0.02f * i;
-            r2.set(r.left - o, r.top - o, r.right + o, r.bottom + o);
-            c.drawRoundRect(r2, rad + o, rad + o, ring);
+            drawEdge(c, r, w * 0.02f * i);
         }
         ring.setAlpha(255);
         ring.setStrokeWidth(w * 0.045f);
-        r2.set(r.left + w * 0.01f, r.top + w * 0.01f, r.right - w * 0.01f, r.bottom - w * 0.01f);
-        c.drawRoundRect(r2, rad, rad, ring);
+        drawEdge(c, r, -w * 0.01f);
         // the tab sits on the top edge
         float tw = w * 0.21f, th = w * 0.115f, cx = r.centerX(), cy = r.top + w * 0.01f;
         dot.setColor(okey ? 0xFFB0720C : 0xFF1E8A48);

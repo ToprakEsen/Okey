@@ -118,7 +118,7 @@ final class SkinMaske extends Skin {
 
     private void thief(double x, double y, double r, int i) {
         person(x, y, r, i, INKY, i == 0 ? RED : 0xFF3A3A42);
-        mask(x, y + r * .02, r * .92, i == 0 ? PAPER : TileArt.seatColor(i));
+        if (!icons()) mask(x, y + r * .02, r * .92, i == 0 ? PAPER : TileArt.seatColor(i));
     }
 
     private void coat(double r) {

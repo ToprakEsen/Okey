@@ -123,13 +123,15 @@
 | 🤖 **Üç seviye rakip** | Kolay, Orta, Zor: botlar elini her hamlede baştan değerlendirir |
 | 💬 **Avatarlar ve tepkiler** | Kendi yüzünü on avatardan seç; rakipler açınca, ceza yiyince, bitirince konuşur (kapatılabilir) |
 | ✨ **Canlı masa** | El başında taşlar karıştırılıp dağıtılır, sürüklenen taş eğilir, gelen okey parıldar, sırası gelenin avatarında halka döner |
-| 🎨 **Masa ve taşlar** | Masa: yeşil, lacivert, bordo, ahşap · Istaka: ceviz, meşe, siyah (Kahvehane ve Keçe'de) · Taş: fildişi, beyaz, koyu; istersen büyük rakamlı |
+| 🎨 **Masa ve taşlar** | Masa: yeşil, lacivert, bordo, ahşap · Istaka: ceviz, meşe, siyah (Kahvehane ve Keçe'de) · Taş: temanın kendi taşı, fildişi, beyaz, koyu; istersen büyük rakamlı |
 | ⏱️ **Hamle süresi** | İsteğe bağlı 15 / 30 / 60 sn; süre dolunca taş senin yerine çekilip atılır |
 | 📊 **El sonu ve istatistik** | Kazanan, sayarak artan puanlar, kazanınca konfeti; oyun türüne göre kazanma yüzdesi, en yüksek açılış, galibiyet serisi |
 | 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 18 madalya, ilerleme çubuklarıyla |
 | 🎭 **Yedi tema** | Kahvehane, Keçe, Otağ, Çini, Şerit, Tuhaf, Maske. Her birinin menüsü, masası, ayarları, duraklatma ve el sonu ekranı, Seri/Çift Diz tuşları kendine özgü; ayarlardan değişir |
 | 📆 **Günün teması** | Arayüz satırında **Her gün**'ü seçersen tema her gün kendiliğinden değişir |
 | 💼 **Yedek** | Bütün ilerlemen tek dosyada: İstatistik sayfasından kaydet, yeni telefonda geri yükle. Bozuk dosyayı kabul etmez |
+| 🀄 **Temaya özel taşlar** | Yedi temanın her birinin kendi taşı var: aşınmış kemik, dikişli keçe, damgalı oyma, çini, kesme kâğıt… Fildişi, beyaz ve koyu taşlar da duruyor |
+| 🦊 **Temaya özel ikonlar** | Her temada on profil ikonu, toplam yetmiş; birini seçince rakipler de o temanın ikonlarını takar |
 | 👋 **Tema tanıtımı** | İlk açılışta temalar kaydırılarak gezilir; masa, ana menü ve duraklatma ekranı gösterilir, beğendiğinle başlarsın |
 | ⚙️ **Ayarlar** | Oyuncu, Oyun, Görünüm, Ses: her tema kendi biçiminde gösterir (Kahvehane'de bir defter, Maske'de kadife oda) |
 | ⏸️ **Duraklatma ekranı** | Botlar ve süre gerçekten durur; masa arkada bulanıklaşır. Ses, uğultu ve müzik buradan da ayarlanır |
@@ -215,6 +217,7 @@ app/src/main/java/io/github/toprakesen/okey/
 │   └── Player.java    Oyuncu ve 2×15 ıstaka
 ├── GameView.java    Masa: çizim, animasyon, sürükle-bırak
 ├── TileArt.java     Taş çizimi
+├── Art.java         Temaların kendi taşları ve ikonları (res/raw/art.txt; onu tools/art/record.js üretir)
 ├── MenuArt.java     Menü ve ayarlar çizimleri
 ├── Ink.java         Temaların çizim dili (1200×540 sahne)
 ├── Skin.java        Tema temeli; SkinKahve, SkinKece, SkinOtag, SkinCini, SkinSerit, SkinTuhaf, SkinMaske bunu doldurur

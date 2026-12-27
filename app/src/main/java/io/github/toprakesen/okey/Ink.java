@@ -278,9 +278,11 @@ class Ink {
         if (flip >= 0) zoom(Math.max(.04, Math.abs(Math.cos(flip * Math.PI))), 1);
         q.set((float) (-w / 2), (float) (-h / 2), (float) (w / 2), (float) (h / 2));
         art.zoom = S;
+        art.rim = rim != 0;
         art.stamp(g, q, back ? "" : s, c, (float) Math.min(1, a));
+        art.rim = false;
         g.restore();
-        if (rim != 0) {
+        if (rim != 0 && !art.themed()) {
             save();
             move(x, y);
             if (deg != 0) g.rotate((float) deg);
@@ -292,7 +294,7 @@ class Ink {
 
     /** A tile with an icon or a short word on it. */
     void itile(double x, double y, double w, String k, int col, double deg, double a, int rim) {
-        tile(x, y, w, "", 0, deg, a, rim, true, -1);
+        tile(x, y, w, " ", 0, deg, a, rim, false, -1);
         save();
         move(x, y);
         g.rotate((float) deg);
@@ -309,7 +311,18 @@ class Ink {
     void person(double x, double y, double r, int seat) { person(x, y, r, seat, TileArt.seatColor(seat), 0x59000000); }
 
     void person(double x, double y, double r, int seat, int ring, int inner) {
-        face(x, y, r, name[seat], seat == 0 ? avatar : -1, TileArt.seatColor(seat), ring, inner, seat * 1.7);
+        face(x, y, r, name[seat], seat == 0 ? avatar : icons() ? AvatarArt.FACES + iconOf(seat) : -1, TileArt.seatColor(seat), ring, inner, seat * 1.7);
+    }
+
+    /** The human has an icon of the theme, so the rivals have some too: no two alike. */
+    boolean icons() { return avatar >= AvatarArt.FACES; }
+    private int iconOf(int seat) {
+        int taken = 1 << avatar - AvatarArt.FACES;
+        for (int i = 1; ; i++) {
+            int k = faces.iconFor(name[i], taken);
+            if (i == seat) return k;
+            taken |= 1 << k;
+        }
     }
 
     /** One of the faces the human can choose. */
@@ -361,6 +374,36 @@ class Ink {
             felt = repeat(b);
         }
         fill(felt);
+    }
+
+    /** A rectangle whose corners are n steps of size s. */
+    void steps(double x, double y, double w, double h, double s, int n) {
+        double r = x + w, b = y + h, q = n * s;
+        p.rewind();
+        m(x + q, y); l(r - q, y);
+        for (int i = 0; i < n; i++) { l(r - (n - i) * s, y + (i + 1) * s); l(r - (n - i - 1) * s, y + (i + 1) * s); }
+        l(r, b - q);
+        for (int i = 0; i < n; i++) { l(r - (i + 1) * s, b - (n - i) * s); l(r - (i + 1) * s, b - (n - i - 1) * s); }
+        l(x + q, b);
+        for (int i = 0; i < n; i++) { l(x + (n - i) * s, b - (i + 1) * s); l(x + (n - i - 1) * s, b - (i + 1) * s); }
+        l(x, y + q);
+        for (int i = 0; i < n; i++) { l(x + (i + 1) * s, y + (n - i) * s); l(x + (i + 1) * s, y + (n - i - 1) * s); }
+        p.close();
+    }
+
+    private static BitmapShader threads;
+    /** Warp and weft over the current shape. */
+    void woof() {
+        if (threads == null) {
+            Bitmap b = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            Paint t = new Paint();
+            t.setColor(black(.1)); c.drawRect(0, 0, 8, 1.5f, t); c.drawRect(0, 4, 8, 5.5f, t);
+            t.setColor(rgba(255, 240, 210, .07)); c.drawRect(0, 2, 8, 3.5f, t); c.drawRect(0, 6, 8, 7.5f, t);
+            t.setColor(black(.07)); c.drawRect(0, 0, 1, 4, t); c.drawRect(4, 4, 5, 8, t);
+            threads = repeat(b);
+        }
+        fill(threads);
     }
 
     /** Printed dots over the current shape. */
@@ -575,6 +618,7 @@ class Ink {
     private final Map<String, Bitmap> pics = new HashMap<>();
 
     void drop() { pics.clear(); shades.clear(); }
+    void shades() { shades.clear(); }
 
     private static final ColorMatrixColorFilter GREY = grey();
     private static ColorMatrixColorFilter grey() { android.graphics.ColorMatrix m = new android.graphics.ColorMatrix(); m.setSaturation(.12f); return new ColorMatrixColorFilter(m); }

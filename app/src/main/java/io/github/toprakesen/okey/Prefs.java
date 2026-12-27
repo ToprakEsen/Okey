@@ -87,12 +87,19 @@ final class Prefs {
     void rack(int v) { sp.edit().putInt("rack", v).apply(); }
 
     /** Index into Themes.TILES. */
-    int tiles() { return sp.getInt("tiles", 0); }
+    int tiles() { return sp.getInt("tiles", TileArt.THEMED); }
     void tiles(int v) { sp.edit().putInt("tiles", v).apply(); }
 
     /** The human's face, see AvatarArt. */
     int avatar() { return sp.getInt("avatar", 0); }
-    void avatar(int v) { sp.edit().putInt("avatar", v).apply(); }
+    void avatar(int v) {
+        SharedPreferences.Editor e = sp.edit().putInt("avatar", v);
+        if (v < AvatarArt.FACES) e.putInt("face", v);
+        e.apply();
+        AvatarArt.choose(v, face());
+    }
+    /** The last face among them (the others are icons of the theme). */
+    int face() { return sp.getInt("face", avatar() < AvatarArt.FACES ? avatar() : 0); }
 
     boolean bigTiles() { return sp.getBoolean("bigTiles", false); }
     void bigTiles(boolean v) { sp.edit().putBoolean("bigTiles", v).apply(); }

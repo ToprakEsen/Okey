@@ -114,6 +114,9 @@ public final class MainActivity extends Activity implements GameView.Host {
         super.onCreate(b);
         dp = getResources().getDisplayMetrics().density;
         prefs = new Prefs(this);
+        Ink.fonts(this);
+        Art.load(this);
+        AvatarArt.choose(prefs.avatar(), prefs.face());
         TileArt.style = prefs.tiles();
         boolean before = prefs.played();
         prefs.skin(prefs.skin()); // from now on it stays, whatever else is stored later
@@ -1134,7 +1137,12 @@ public final class MainActivity extends Activity implements GameView.Host {
         TextView t = title(Tasks.title(l) + "\n" + l + ". seviye", 18, 0xFFFFFFFF);
         t.setGravity(Gravity.START);
         t.setPadding(px(14), 0, 0, 0);
-        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (getResources().getConfiguration().screenWidthDp < 700) { // no room beside the medal
+            row.setOrientation(LinearLayout.VERTICAL);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(0, 0, 0, 0);
+            row.addView(t, fill());
+        } else row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         b.addView(row, rowLp());
         LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(8));
         bar.topMargin = px(12);
@@ -1451,6 +1459,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         final Skin s = skin();
         Skin.Tab you = new Skin.Tab("Oyuncu", "person"), play = new Skin.Tab("Oyun", "cards"), look = new Skin.Tab("Görünüm", "brush"), more = new Skin.Tab("Ses", "note");
         you.rows.add(new Skin.Row(Skin.Row.NAME, "Adın", null, null, () -> 0, v -> askName(s)));
+        you.rows.add(levelRow("Simge", AvatarArt.GROUPS, () -> s.group, i -> s.group = i));
         you.rows.add(new Skin.Row(Skin.Row.FACE, "Avatarın", null, null, prefs::avatar, v -> { prefs.avatar(v); s.avatar = v; }));
         you.rows.add(levelRow("Rakiplerin seviyesi", new String[]{"Kolay", "Orta", "Zor"}, prefs::level, prefs::level));
         you.rows.add(toggleRow("Rakipler konuşsun", "Arada laf atarlar", prefs::chatter, prefs::chatter));

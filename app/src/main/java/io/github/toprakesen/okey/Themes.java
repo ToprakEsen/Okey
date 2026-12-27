@@ -19,7 +19,7 @@ final class Themes {
             {0xFF4A4644, 0xFF312E2D, 0xFF1D1B1B},
     };
 
-    static final String[] TILES = {"Fildişi", "Beyaz", "Koyu"};
+    static final String[] TILES = {"Fildişi", "Beyaz", "Koyu", "Tema"};
 
     private Themes() { }
 

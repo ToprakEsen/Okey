@@ -52,10 +52,12 @@ abstract class Skin extends Ink {
         }
         s.id = i;
         s.avatar = prefs.avatar();
+        s.group = s.avatar / AvatarArt.FACES;
         s.name[0] = prefs.name();
         s.felt = prefs.theme();
         s.board = prefs.rack();
         s.art.big = prefs.bigTiles();
+        s.art.theme = s.faces.theme = i;
         s.still = !android.animation.ValueAnimator.areAnimatorsEnabled();
         s.place();
         return s;
@@ -287,6 +289,9 @@ abstract class Skin extends Ink {
 
     // ------------------------------------------------------------------ lines of the settings, in the hand of the theme
 
+    /** Which faces the settings show, AvatarArt.GROUPS. */
+    int group;
+
     /** Edge of the chosen face, of the others, and behind them. */
     int[] fr = {0xFFF4C872, 0xFF6D7F82, 0x59000000};
     void lab(String s, double x, double y, double max) { txt(s, x, y, 19, WHITE, LEFT, MED, max); }
@@ -302,7 +307,7 @@ abstract class Skin extends Ink {
         dot(x + 15 + 28 * p, y, 12, knob);
     }
 
-    static double weigh(Row r, boolean st, boolean wide) { return r.kind == Row.FACE ? st ? 1.35 : 1.15 : r.wide && st ? 1.4 : r.wide && wide ? 1.5 : 1; }
+    static double weigh(Row r, boolean st, boolean wide) { return r.kind == Row.FACE ? st ? 2.4 : 2.7 : r.wide && st ? 1.4 : r.wide && wide ? 1.5 : 1; }
 
     /** st: the choices stand under the name. */
     private void row(Row o, double x, double y, double w, double h, double lw, boolean st) {
@@ -310,14 +315,15 @@ abstract class Skin extends Ink {
         if (o.faint.getAsBoolean()) ga *= .4f;
         if (o.wide && !st) lw = Math.min(lw, 104); // a short name: more room for the many choices
         double yc = y + h / 2, ox = st ? x : x + lw, ow = st ? w : w - lw, oy = st ? y + h * .68 : yc;
-        lab(o.label, x, st ? y + h * .3 : yc + 6, st ? (o.kind == Row.TOGGLE ? w - 80 : w) : lw - 14);
+        lab(o.label, x, st ? y + h * (o.kind == Row.FACE ? .1 : .3) : yc + 6, st ? (o.kind == Row.TOGGLE ? w - 80 : w) : lw - 14);
         int v = o.get.getAsInt();
         if (o.kind == Row.FACE) {
-            int n = AvatarArt.COUNT, lines = ow / n < 40 ? 2 : 1, each = n / lines;
-            double s = Math.min(ow / each, 62), lh = lines == 1 ? 0 : h * (st ? .3 : .44);
-            for (int i = 0; i < n; i++) {
-                final int k = i;
-                double cx = ox + s * (i % each + .5), cy = oy + (lines == 1 ? 0 : (i / each - .5) * lh), r = Math.min(s * .42, lines == 1 ? h * (st ? .25 : .42) : lh * .45);
+            int from = group * AvatarArt.FACES, each = AvatarArt.FACES / 2;
+            double s = Math.min(ow / each, 84), lh = h * (st ? .38 : .47);
+            if (st) oy = y + h * .59;
+            for (int j = 0; j < AvatarArt.FACES; j++) {
+                final int k = from + j, i = k;
+                double cx = ox + s * (j % each + .5), cy = oy + (j / each - .5) * lh, r = Math.min(s * .42, lh * .45);
                 boolean hit = key("Avatar: " + AvatarArt.describe(i) + (i == v ? ", seçili" : ""), cx - s / 2, cy - r - 2, s, 2 * r + 4, () -> o.set.accept(k));
                 double on = an("f" + i, v == i ? 1 : 0);
                 look(cx, cy, r * (1 + .1 * on - (hit ? .08 : 0)), i, v == i ? fr[0] : fr[1], fr[2]);
