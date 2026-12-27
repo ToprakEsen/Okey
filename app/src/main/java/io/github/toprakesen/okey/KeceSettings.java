@@ -286,7 +286,7 @@ final class KeceSettings extends ViewGroup {
         if (wipe < 1) { // the new table spreads from under the lamp
             c.drawBitmap(before, 0, 0, copy);
             path.reset();
-            path.addCircle(middle() * u, (dy + 240) * u, Slant.out(wipe) * (float) Math.hypot(getWidth(), getHeight()) * 0.75f, Path.Direction.CW);
+            path.addCircle(middle() * u, (dy + 240) * u, Textures.out(wipe) * (float) Math.hypot(getWidth(), getHeight()) * 0.75f, Path.Direction.CW);
             c.save();
             c.clipPath(path);
             c.drawBitmap(scene, 0, 0, copy);
@@ -341,11 +341,11 @@ final class KeceSettings extends ViewGroup {
         float k = size(), w = 60 * k, h = w * 1.36f, base = rackTop() + 99 * k;
         int keep = TileArt.style;
         for (int i = 0; i < HAND.length; i++) {
-            float fall = Slant.back((t - 0.4f - i * 0.09f) / 0.5f, 0.9f);
+            float fall = Textures.back((t - 0.4f - i * 0.09f) / 0.5f, 0.9f);
             if (t < 0.4f + i * 0.09f) continue;
             float hop = 9 * hump((kick - i * 0.07f) / 0.35f) + 6 * hump((t % 7 - 0.1f - i * 0.1f) / 0.4f);
             boolean okey = i == HAND.length - 1, all = style != oldStyle || big != oldBig;
-            float p = turned == 0 || !all && !okey ? 1 : Slant.clamp((now - turned - (all ? i * 70 : 0)) / 420f), cos = Math.abs((float) Math.cos(Math.PI * p));
+            float p = turned == 0 || !all && !okey ? 1 : Textures.clamp((now - turned - (all ? i * 70 : 0)) / 420f), cos = Math.abs((float) Math.cos(Math.PI * p));
             boolean fresh = p >= 0.5f;
             c.save();
             c.translate(x + (i - 2) * 67 * k, base - h / 2 - (1 - fall) * 300 - hop - 14 * hump(p));
@@ -363,7 +363,7 @@ final class KeceSettings extends ViewGroup {
     /** Over the panel: three swaying tiles beside the title, and a gleam running down the edge now and then. */
     @Override protected void dispatchDraw(Canvas c) {
         super.dispatchDraw(c);
-        float t = calm ? 9 : (SystemClock.uptimeMillis() - t0) / 1000f, k = Slant.out((t - 0.35f) / 0.5f), x = edge(16) - 104;
+        float t = calm ? 9 : (SystemClock.uptimeMillis() - t0) / 1000f, k = Textures.out((t - 0.35f) / 0.5f), x = edge(16) - 104;
         c.save();
         c.translate(panel.getTranslationX(), 0);
         c.scale(u, u);
@@ -409,7 +409,7 @@ final class KeceSettings extends ViewGroup {
     private final class Panel extends ViewGroup {
         private final Marks m = new Marks();
         private final Path p = new Path();
-        private final BitmapShader grain = new BitmapShader(Slant.grain(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        private final BitmapShader grain = new BitmapShader(Textures.grain(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
         private final Touch back;
         private Shader cloth, shadow;
         /** Where the gold line under the tiles is. */

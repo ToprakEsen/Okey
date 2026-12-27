@@ -39,6 +39,8 @@ final class TileArt {
     boolean big;
     /** For tiles in flight, whose size changes every frame: reuse a few sizes instead of painting each. */
     boolean moving;
+    /** Pixels per unit of the canvas, so that the kept pictures are as fine as the screen. */
+    float zoom = 1;
 
     private static final float PAD = 0.14f; // room for the shadow around the tile, in tile widths
     private static final LruCache<String, Bitmap> CACHE = new LruCache<String, Bitmap>(32 << 20) {
@@ -96,8 +98,8 @@ final class TileArt {
 
     private static float depth(float h) { return h * 0.085f; }
 
-    private void stamp(Canvas c, RectF r, String label, int color, float alpha) {
-        int w = Math.max(8, Math.round(r.width()));
+    void stamp(Canvas c, RectF r, String label, int color, float alpha) {
+        int w = Math.max(8, Math.round(r.width() * zoom));
         if (moving) w = (w + 39) / 40 * 40;
         int h = Math.round(w * r.height() / r.width());
         boolean large = big && !label.isEmpty() && Character.isDigit(label.charAt(0));

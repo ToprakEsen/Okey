@@ -143,4 +143,32 @@ final class Textures {
         s.set(r.left + line / 2, r.top + line / 2, r.right - line / 2, r.bottom - line / 2);
         c.drawRoundRect(s, rad, rad, p);
     }
+
+    private static Bitmap felt;
+
+    /** Short fibres of the cloth, light and dark. */
+    static synchronized Bitmap grain() {
+        if (felt != null) return felt;
+        int n = 256;
+        Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStrokeWidth(1.6f);
+        Random r = new Random(7);
+        for (int i = 0; i < 2600; i++) {
+            p.setColor(r.nextBoolean() ? Math.round(r.nextFloat() * 19) << 24 | 0xD8F0E8 : Math.round(r.nextFloat() * 33) << 24);
+            double a = r.nextFloat() * Math.PI * 2;
+            float x = r.nextFloat() * n, y = r.nextFloat() * n, l = 3 + r.nextFloat() * 6, dx = (float) Math.cos(a) * l, dy = (float) Math.sin(a) * l;
+            for (int ox = -n; ox <= n; ox += n) for (int oy = -n; oy <= n; oy += n) c.drawLine(x + ox, y + oy, x + ox + dx, y + oy + dy, p);
+        }
+        return felt = b;
+    }
+
+    // how things move: x from 0 to 1
+
+    static float clamp(float x) { return Math.max(0, Math.min(1, x)); }
+
+    static float out(float x) { x = 1 - clamp(x); return 1 - x * x * x; }
+
+    static float back(float x, float k) { x = clamp(x) - 1; return 1 + (k + 1) * x * x * x + k * x * x; }
 }

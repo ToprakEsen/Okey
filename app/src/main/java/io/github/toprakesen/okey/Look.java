@@ -14,11 +14,22 @@ import android.graphics.drawable.Drawable;
 
 import java.util.Locale;
 
-/** The two interfaces of the app: Keçe (calm, round) and Karma (slanted slabs, bold narrow type), and what they are drawn with. */
+/** What cards, pages and dialogs are made of. Each theme (Skin) has its cloth and main key; two of them are slanted, with bold narrow type. */
 final class Look {
-    static final String[] NAMES = {"Keçe", "Karma"};
-    /** Which one is used; chosen in the settings. */
-    static boolean karma;
+    /** The theme in use (Skin.KAHVE …); chosen in the settings. */
+    static int skin;
+    static boolean slanted;
+
+    static void use(int i) {
+        skin = i >= 0 && i < Skin.NAMES.length ? i : 0;
+        slanted = slanted(skin);
+    }
+    static boolean slanted(int i) { return i == Skin.TUHAF || i == Skin.MASKE; }
+
+    /** The main key per theme: top, bottom, letters, and (slanted) the plate under it. */
+    private static final int[][] KEYS = {{0xFFF3D58A, 0xFFC08F38, 0xFF2D1A05, 0}, {0xFFF6CF7C, 0xFFD99A33, 0xFF1C1408, 0}, {0xFFFFE95E, 0xFFFFB800, 0xFF12061F, 0xFFFF2F86},
+            {0xFFDD4A38, 0xFFC5301F, 0xFFFFFFFF, 0}, {0xFFF0C56F, 0xFFF0C56F, 0xFF201602, 0}, {0xFFE4001B, 0xFFC90018, 0xFFFFFFFF, 0xFFFDFCF8}};
+    static int[] key() { return KEYS[skin]; }
 
     static final Typeface HEAD = Typeface.create("sans-serif-condensed", Typeface.BOLD);
     static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -31,8 +42,8 @@ final class Look {
     /** Capitals, the Turkish way (i becomes İ). */
     static String up(String s) { return s.toUpperCase(TR); }
 
-    /** Capitals in Karma only. */
-    static String key(String s) { return karma ? up(s) : s; }
+    /** Capitals in the slanted themes only. */
+    static String key(String s) { return slanted ? up(s) : s; }
 
     static int mix(int a, int b, float k) {
         int out = 0;
@@ -71,7 +82,7 @@ final class Look {
         p.close();
     }
 
-    /** Karma: background of keys, cards and rows. A red plate may lie under it, shifted. */
+    /** Slanted: background of keys, cards and rows. Another plate may lie under it, shifted. */
     static final class Slab extends Drawable {
         private final int top, bottom, stroke, under;
         private final float lean, shift, line;
@@ -121,7 +132,7 @@ final class Look {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    /** Karma: one of several choices; the chosen one stands on a thick gold line. */
+    /** Slanted: one of several choices; the chosen one stands on a thick gold line. */
     static final class Under extends Drawable {
         private final boolean on;
         private final float dp;
@@ -146,8 +157,8 @@ final class Look {
     }
 
     /**
-     * A card of matte cloth. Keçe: round, with two fine gold lines. Karma: cut corners and a gold and
-     * a red stripe down its slanted left side.
+     * A card of matte cloth: round, with two fine lines; slanted: cut corners and two stripes in the
+     * colours of the main key down its left side.
      */
     static final class Sheet extends Drawable {
         private final int[] cloth;
@@ -156,18 +167,18 @@ final class Look {
         private final Path path = new Path();
         private final RectF r = new RectF();
 
-        Sheet(int theme, float dp) { cloth = cloth(theme); this.dp = dp; }
+        Sheet(int theme, float dp) { cloth = Skin.cloth(skin, theme); this.dp = dp; }
 
         @Override public void draw(Canvas c) {
             Rect b = getBounds();
             p.setStyle(Paint.Style.FILL);
             Shader s = new LinearGradient(0, b.top, 0, b.bottom, cloth, null, Shader.TileMode.CLAMP);
-            if (karma) {
+            if (slanted) {
                 float lean = dp * 16;
-                p.setColor(RED);
+                p.setColor(key()[3]);
                 plate(path, b.left, b.top, b.left + lean + dp * 20, b.bottom, lean);
                 c.drawPath(path, p);
-                p.setColor(0xFFE8B04B);
+                p.setColor(key()[0]);
                 plate(path, b.left + dp * 5, b.top, b.left + lean + dp * 20, b.bottom, lean);
                 c.drawPath(path, p);
                 p.setColor(0xFF000000);

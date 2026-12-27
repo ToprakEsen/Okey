@@ -12,7 +12,7 @@ import android.view.View;
 final class MenuArt {
     private MenuArt() { }
 
-    /** The felt with a few faint tiles scattered around the edges. */
+    /** Behind a page: the felt with a few faint tiles scattered around the edges, or what the theme has for it. */
     static final class Backdrop extends View {
         // x, y (fractions of the view), size (of the height), angle, colour, number
         private static final float[][] TILES = {
@@ -31,39 +31,19 @@ final class MenuArt {
 
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) { shade(w, h); }
 
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.Path path = new android.graphics.Path();
-
-        /** Karma: a dark cut with a gold and a red edge, and a big pale star. */
-        private void slashes(Canvas c, float w, float h) {
-            p.setColor(0x0FFFFFFF);
-            Look.star(path, w * 0.3f, h * 0.55f, h * 0.62f, h * 0.26f, 14);
-            c.drawPath(path, p);
-            float x = w * 0.7f, d = h * 0.37f;
-            int[] col = {Look.RED, 0xFFE8B04B, 0xFF000000 | Look.dark(theme)};
-            float[] off = {0, h * 0.02f, h * 0.034f};
-            for (int i = 0; i < 3; i++) {
-                path.reset();
-                path.moveTo(x + off[i], 0);
-                path.lineTo(w, 0);
-                path.lineTo(w, h);
-                path.lineTo(x + d + off[i], h);
-                path.close();
-                p.setColor(col[i]);
-                c.drawPath(path, p);
-            }
-        }
-
         private void shade(int w, int h) {
             if (w == 0 || h == 0) return;
             scene = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
-            Textures.table(new Canvas(scene), w, h, theme);
+            if (Look.skin == Skin.KECE) { Textures.table(new Canvas(scene), w, h, theme); return; }
+            Skin s = Skin.of(Look.skin, getContext(), new Prefs(getContext()));
+            s.begin(new Canvas(scene), w, h);
+            s.page();
         }
 
         @Override protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
             if (scene != null) c.drawBitmap(scene, 0, 0, copy);
-            if (Look.karma) { slashes(c, w, h); return; }
+            if (Look.skin != Skin.KECE) return;
             for (float[] t : TILES) {
                 float th = h * t[2], tw = th / 1.36f, x = w * t[0], y = h * t[1];
                 c.save();
@@ -106,36 +86,6 @@ final class MenuArt {
             p.setColor(TileArt.withAlpha(0xFFFFE2A0, 0.8f * on));
             c.drawRect(-43, 24, 43, 26, p);
             c.restore();
-        }
-    }
-
-    /** Settings: how the table and the tiles will look. */
-    static final class Preview extends View {
-        final TileArt art = new TileArt();
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF r = new RectF();
-        private final android.graphics.Path clip = new android.graphics.Path();
-        int theme, rack;
-
-        Preview(Context c, int theme, int rack, boolean big) { super(c); this.theme = theme; this.rack = rack; art.big = big; }
-
-        @Override protected void onDraw(Canvas c) {
-            float vw = getWidth(), vh = getHeight(), h = vh * 0.6f, w = h / 1.36f, top = vh * 0.17f;
-            clip.reset();
-            clip.addRoundRect(0, 0, vw, vh, vh * 0.14f, vh * 0.14f, android.graphics.Path.Direction.CW);
-            c.save();
-            c.clipPath(clip);
-            Textures.table(c, vw, vh, theme);
-            r.set(vw * 0.05f, vh * 0.08f, vw * 0.95f, vh * 0.92f);
-            Textures.rack(c, r, vh * 0.08f, rack, h * 0.07f, top + h * 0.98f);
-            c.restore();
-            int[][] t = {{0, 7}, {1, 8}, {2, 12}, {3, 1}, {-1, 0}};
-            float x = vw / 2 - w * 1.1f * t.length / 2 + w * 0.05f;
-            for (int[] a : t) {
-                r.set(x, top, x + w, top + h);
-                art.faceOf(c, r, a[0], a[1], false, false, 1f);
-                x += w * 1.1f;
-            }
         }
     }
 }

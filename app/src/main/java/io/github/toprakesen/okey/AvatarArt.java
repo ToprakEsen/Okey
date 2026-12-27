@@ -64,13 +64,15 @@ final class AvatarArt {
     private static Look mine(int i) { return MINE[i >= 0 && i < COUNT ? i : 0]; }
 
     static String describe(int i) { return mine(i).name; }
+    static boolean longHair(int i) { return mine(i).longHair; }
 
     /** A whole portrait: seat-coloured ring, darker disc, face. mine < 0: the computer player of that name. */
-    void portrait(Canvas c, float x, float y, float rad, String name, int mine, int color) {
-        fill.setColor(color);
-        c.drawCircle(x, y, rad, fill);
-        fill.setColor(0x59000000);
-        c.drawCircle(x, y, rad * 0.88f, fill);
+    void portrait(Canvas c, float x, float y, float rad, String name, int mine, int color) { portrait(c, x, y, rad, name, mine, color, color, 0x59000000); }
+
+    /** color: the shirt; ring and inner: the disc behind the face, 0 = none. */
+    void portrait(Canvas c, float x, float y, float rad, String name, int mine, int color, int ring, int inner) {
+        if (ring != 0) { fill.setColor(ring); c.drawCircle(x, y, rad, fill); }
+        if (inner != 0) { fill.setColor(inner); c.drawCircle(x, y, rad * 0.88f, fill); }
         if (mine >= 0) face(c, x, y, rad * 0.88f, mine(mine), color);
         else draw(c, x, y, rad * 0.88f, name, color);
     }

@@ -174,8 +174,8 @@ final class Fx {
                 for (int t = 0; t < tables; t++) {
                     float cy = head + slot * (t + 0.5f);
                     r.set(x0, cy - bh / 2, x0 + cw, cy + bh / 2);
-                    float round = Look.karma ? 0 : bh * 0.2f;
-                    p.setColor(Look.karma ? 0xE604110F : 0x59000000);
+                    float round = Look.slanted ? 0 : bh * 0.2f;
+                    p.setColor(Look.slanted ? 0xE604110F : 0x59000000);
                     c.drawRoundRect(r, round, round, p);
                     boolean live = cup.running() && cup.round == k && t == 0;
                     p.setStyle(Paint.Style.STROKE);

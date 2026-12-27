@@ -30,9 +30,20 @@ final class Prefs {
     boolean okeyPenalty() { return sp.getBoolean("okeyPenalty", false); }
     void okeyPenalty(boolean v) { sp.edit().putBoolean("okeyPenalty", v).apply(); }
 
-    /** Index into Look.NAMES. */
-    int look() { return sp.getInt("look", 0); }
-    void look(int v) { sp.edit().putInt("look", v).apply(); }
+    /** The theme, index into Skin.NAMES. Who played before there were six of them keeps theirs; new players begin with Kahvehane. */
+    int skin() {
+        if (sp.contains("skin")) return sp.getInt("skin", 0);
+        if (sp.contains("look")) return sp.getInt("look", 0) == 1 ? Skin.MASKE : Skin.KECE;
+        return played() ? Skin.KECE : Skin.KAHVE;
+    }
+    void skin(int v) { sp.edit().putInt("skin", v).apply(); }
+
+    /** The app was used here before the themes came. */
+    boolean played() { return sp.contains("lessonOffered"); }
+
+    /** The themes were introduced. */
+    boolean themesShown() { return sp.getBoolean("themesShown", false); }
+    void themesShown(boolean v) { sp.edit().putBoolean("themesShown", v).apply(); }
 
     /** Index into Themes. */
     int theme() { return sp.getInt("theme", 0); }
