@@ -44,6 +44,7 @@
 - Başlayan 22, diğerleri 21 taş alır
 - Elini **101 puanla** ya da **5 çiftle** aç
 - Açtıktan sonra yeni per koy, yerdeki perlere **işle**
+- Per açan, masada çiftten açan biri varsa **çift de koyabilir**
 - Soldaki taşı ancak aynı el kullanacaksan alabilirsin
 - Perdeki okeyin yerine geçtiği taşı koyup **okeyi al** (aynı sayılı perde önce dört taş tamamlanmalı)
 - **İşlek taş** ya da **okey** atmak 101 ceza
@@ -116,7 +117,7 @@
 | ⏱️ **Hamle süresi** | İsteğe bağlı 15 / 30 / 60 sn; süre dolunca taş senin yerine çekilip atılır |
 | 📊 **El sonu ve istatistik** | Kazanan, sayarak artan puanlar, kazanınca konfeti; oyun türüne göre kazanma yüzdesi, en yüksek açılış, galibiyet serisi |
 | 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 15 madalya, ilerleme çubuklarıyla |
-| 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur. Menü, uyarı, kazanma ve kaybetme sesleri kahvehane fasılı; kazanma ezgisi ayarlardan seçilir (Roman havası, oyun havası, karışık). Ses ve titreşim ayrı ayrı kapatılabilir |
+| 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur. Menü, uyarı, kazanma ve kaybetme sesleri kahvehane fasılı; kazanma ezgisi ayarlardan seçilir (Roman havası, oyun havası, karışık). Arkada kahvehane uğultusu ve sakin bir fasıl müziği; ikisinin sesi ayrı ayarlanır. Ses ve titreşim ayrı ayrı kapatılabilir |
 | 🔄 **Otomatik güncelleme** | Yeni sürümü kendisi indirir, doğrular ve kurar |
 
 <p align="center">
@@ -212,6 +213,7 @@ Hepsi [CC0](https://creativecommons.org/publicdomain/zero/1.0/) lisanslı (serbe
 - Karıştırma: [domino shuffle](https://freesound.org/s/197868/), Millavsb
 - Çalgılar (klarnet, keman, telliler, darbuka, tef, zil, el çırpma): [VCSL](https://github.com/sgossner/VCSL) ve [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) nota kayıtlarından bestelendi
 - Çay kaşığı: [tea stir](https://freesound.org/s/181256/), tembelkaptan
+- Kahvehane uğultusu: [murmuring café](https://freesound.org/s/766655/), blaastaal ve [Cafe' Atmosphere](https://freesound.org/s/478115/), Nautzera
 - Alkış: [small group clapping](https://freesound.org/s/347034/), gladkiy
 
 ## Kurallar hakkında

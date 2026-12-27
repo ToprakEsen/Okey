@@ -86,6 +86,11 @@ final class Prefs {
 
     boolean sound() { return sp.getBoolean("sound", true); }
     void sound(boolean v) { sp.edit().putBoolean("sound", v).apply(); }
+    /** Coffeehouse murmur and music behind the game: 0 off … 3 loud, see Ambience. */
+    int murmur() { return sp.getInt("murmur", 2); }
+    void murmur(int v) { sp.edit().putInt("murmur", v).apply(); }
+    int music() { return sp.getInt("music", 2); }
+    void music(int v) { sp.edit().putInt("music", v).apply(); }
     /** Tune when a game is won: 0 and 1 as in Sounds, 2 = either. */
     int winTune() { return sp.getInt("winTune", 0); }
     void winTune(int v) { sp.edit().putInt("winTune", v).apply(); }

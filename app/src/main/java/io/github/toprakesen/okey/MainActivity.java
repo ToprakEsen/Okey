@@ -64,6 +64,7 @@ import io.github.toprakesen.okey.game.Tile;
 /** Menu, settings and dialogs; hosts the table (GameView) while a game runs. Checks for updates. */
 public final class MainActivity extends Activity implements GameView.Host {
     private static final Locale TR = new Locale("tr");
+    private static final String[] LOUDNESS = {"Kapalı", "Kısık", "Normal", "Yüksek"};
     private static final String APP_URL = "https://github.com/ToprakEsen/Okey-releases/releases/latest";
 
     /** What the running game belongs to; each kind has its own place for an unfinished game. */
@@ -72,6 +73,7 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private Prefs prefs;
     private Sounds sounds;
+    private Ambience ambience;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private float dp;
 
@@ -115,7 +117,9 @@ public final class MainActivity extends Activity implements GameView.Host {
             @Override public int get(String key) { return prefs.stat(key); }
             @Override public void set(String key, int value) { prefs.stat(key, value); }
         });
-        sounds = new Sounds(this);
+        ambience = new Ambience(this);
+        ambient();
+        sounds = new Sounds(this, ambience);
         sounds.enabled = prefs.sound();
         sounds.tune = prefs.winTune();
         FrameLayout all = new FrameLayout(this);
@@ -230,7 +234,14 @@ public final class MainActivity extends Activity implements GameView.Host {
     @Override protected void onPause() {
         saveGame();
         sounds.hush();
+        ambience.pause();
         super.onPause();
+    }
+
+    /** Hands the settings for what is heard behind the game over to its player. */
+    private void ambient() {
+        ambience.murmur(prefs.sound() ? prefs.murmur() : 0);
+        ambience.music(prefs.sound() ? prefs.music() : 0);
     }
 
     /** Keeps the running game so the menu can offer "Devam Et" (also after Android closed the app). */
@@ -251,6 +262,7 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     @Override protected void onResume() {
         super.onResume();
+        ambience.start();
         immersive(getWindow());
         if (game == null) maybeCheckUpdate(false);
     }
@@ -263,6 +275,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     @Override protected void onDestroy() {
         if (gameView != null) gameView.stop();
         sounds.release();
+        ambience.release();
         super.onDestroy();
     }
 
@@ -1302,7 +1315,12 @@ public final class MainActivity extends Activity implements GameView.Host {
             prefs.sound(on);
             sounds.enabled = on;
             if (!on) sounds.stopTune();
+            ambient();
         }));
+        more.addView(caption("Kahvehane uğultusu"));
+        more.addView(segments(LOUDNESS, prefs.murmur(), i -> { prefs.murmur(i); ambient(); }));
+        more.addView(caption("Arka plan müziği"));
+        more.addView(segments(LOUDNESS, prefs.music(), i -> { prefs.music(i); ambient(); }));
         more.addView(caption("Oyunu kazanınca (seçince çalar)"));
         more.addView(segments(Sounds.TUNES, prefs.winTune(), i -> {
             prefs.winTune(i);
@@ -1468,6 +1486,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             + "• Elini açmak için yere koyduğun perlerin toplamı en az 101 olmalı (okey yerine geçtiği sayı kadar sayılır) "
             + "ya da en az 5 çift koymalısın. 1-2-3 geçerli, 12-13-1 değil.\n"
             + "• Açtıktan sonra yeni per koyabilir, yerdeki perlere taş işleyebilirsin (taşı pere sürükle).\n"
+            + "• Per açtıysan, masada çiftten açan biri olunca elindeki çiftleri de yere koyabilirsin; cezan iki katına çıkmaz. Çiftten açan yalnız çift koyar.\n"
             + "• Soldaki taşı ancak aynı el yere koyacaksan alabilirsin; açmadıysan o taşla birlikte açman gerekir.\n"
             + "• Yerdeki bir perde okey hangi taşın yerine geçiyorsa, açtıktan sonra o taşı koyup okeyi alabilirsin. Okeyi hemen kullanabilir ya da saklayabilirsin. Aynı sayılı perlerde per dört taş olmadan okey alınmaz.\n"
             + "• Ayarlardan açılırsa: yere koyduğun okeyi bir rakip alırsa 101 ceza yersin. Kendi okeyini ya da eşinin okeyini almak cezasızdır.\n"

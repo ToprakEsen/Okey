@@ -833,10 +833,10 @@ final class GameView extends View implements Game.Listener {
             return "Bir taş at: sağdaki alana sürükle ya da iki kez dokun";
         }
         Player me = g.players[0];
-        if (g.mustUse != null) return "Aldığın taşı bu el yere koymalısın (Aç / Per Aç / perlere sürükle)";
+        if (g.mustUse != null) return "Aldığın taşı bu el yere koymalısın (Aç / " + layLabel() + " / perlere sürükle)";
         if (!me.opened) return openValue >= g.pointsBar(0) ? "Elini açabilirsin ya da bir taş at" : "Bir taş at: sağdaki alana sürükle ya da iki kez dokun";
         if (g.okeyTaker(0) != null) return "Altın işaretli taşla yerdeki okeyi alabilirsin: Hızlı İşle ya da pere sürükle";
-        return g.fittingTiles(0).isEmpty() ? "Per açabilir ya da bir taş atabilirsin"
+        return g.fittingTiles(0).isEmpty() ? (me.pairsOpened ? "Çift koyabilir" : g.pairsAllowed(0) ? "Per ya da çift koyabilir" : "Per açabilir") + " ya da bir taş atabilirsin"
                 : "Yeşil taşlar işlenebilir: Hızlı İşle ya da pere sürükle · sonra bir taş at";
     }
 
@@ -1116,7 +1116,7 @@ final class GameView extends View implements Game.Listener {
                 } else {
                     int fit = me.count() > 1 ? g.fittingTiles(0).size() : g.okeyTaker(0) != null ? 1 : 0;
                     if (fit > 0) buttons.add(new Btn("Hızlı İşle (" + fit + ")", true, this::quickAdd));
-                    buttons.add(new Btn(selected.size() >= 2 ? "Seçileni Aç" : "Per Aç", false, this::layMelds));
+                    buttons.add(new Btn(selected.size() >= 2 ? "Seçileni Aç" : layLabel(), false, this::layMelds));
                 }
             }
             if (selected.size() == 1) buttons.add(new Btn("At", false, () -> tryDiscard(selected.iterator().next())));
@@ -1135,6 +1135,11 @@ final class GameView extends View implements Game.Listener {
         float x = W / 2 - total / 2, y = rack.top - btnH - margin * 0.5f;
         for (int i = 0; i < buttons.size(); i++) { buttons.get(i).r.set(x, y, x + ws[i], y + btnH); x += ws[i] + gap; }
         sortButtons();
+    }
+
+    /** The key that lays what the hand still has; somebody opened with pairs: pairs too. */
+    private String layLabel() {
+        return g.players[0].pairsOpened ? "Çift Koy" : g.pairsAllowed(0) ? "Per / Çift Aç" : "Per Aç";
     }
 
     /** In the lesson only the key that is needed stands beside the coach's card. */
@@ -1274,8 +1279,8 @@ final class GameView extends View implements Game.Listener {
         List<List<Tile>> groups = new ArrayList<>();
         List<Tile> pool = new ArrayList<>(h);
         if (!g.classic()) {
-            // 101: the sets/runs worth the most points first (what "Aç" would lay)
-            List<List<Tile>> best = Solver.realize(Solver.solve(h, g.jokers, false, Solver.Goal.VALUE, null).groups, h, g.jokers, null);
+            // 101: the sets/runs worth the most points first (what "Aç" would lay), or all that can be laid now
+            List<List<Tile>> best = g.pairsAllowed(0) && !me.pairsOpened ? g.moreMelds(0) : Solver.realize(Solver.solve(h, g.jokers, false, Solver.Goal.VALUE, null).groups, h, g.jokers, null);
             for (List<Tile> x : best) { groups.add(x); pool.removeAll(x); }
         }
         Solver.Result r = Solver.solve(pool, g.jokers, g.classic(), Solver.Goal.BOT, null);
@@ -1368,7 +1373,7 @@ final class GameView extends View implements Game.Listener {
         if (g.classic()) {
             if (finishTile != null) { pick = finishTile; s = "elin bitiyor! " + tileName(pick) + " taşını Bitir alanına sürükle"; }
         } else if (g.mustUse != null) {
-            if (me.opened) s = "aldığın taşı bir pere işle ya da per aç";
+            if (me.opened) s = "aldığın taşı bir pere işle ya da " + layLabel() + " tuşuna bas";
             else if (g.bestOpening(0) != null) s = "aldığın taşla açabilirsin: Aç'a bas";
             else if (g.bestPairs(0) != null) s = "aldığın taşla çiftten açabilirsin: Çift Aç'a bas";
             else s = "aldığın taşla açamıyorsun: Geri Bırak'a bas";
@@ -1377,7 +1382,7 @@ final class GameView extends View implements Game.Listener {
             else if (Solver.pairCount(me.hand(), g.jokers) > g.pairsBar(0)) s = "çiftten açabilirsin: Çift Aç'a bas";
         } else if (g.okeyTaker(0) != null) s = tileName(g.okeyTaker(0)) + " taşını perdeki okeyin yerine koy, okey senin olsun";
         else if (me.count() > 1 && !g.fittingTiles(0).isEmpty()) s = "işlenecek taşların var: Hızlı İşle'ye bas";
-        else if (me.count() > 2 && !g.moreMelds(0).isEmpty()) s = "elindeki peri yere koyabilirsin: Per Aç'a bas";
+        else if (me.count() > 2 && !g.moreMelds(0).isEmpty()) s = (g.moreMelds(0).get(0).size() == 2 ? "elindeki çifti" : "elindeki peri") + " yere koyabilirsin: " + layLabel() + " tuşuna bas";
         if (s == null) {
             pick = hintBot.suggestDiscard(g, 0);
             if (pick == null) return;
@@ -1397,7 +1402,7 @@ final class GameView extends View implements Game.Listener {
     private void layMelds() {
         if (selected.size() >= 2) { act(g.layMeld(0, new ArrayList<>(selected))); return; }
         List<List<Tile>> more = g.moreMelds(0);
-        if (more.isEmpty()) { note(g.players[0].pairsOpened ? "Elinde koyabileceğin çift yok." : "Elinde açılacak per yok. Taşları seçip ya da perlere sürükleyerek işleyebilirsin."); return; }
+        if (more.isEmpty()) { note(g.players[0].pairsOpened ? "Elinde koyabileceğin çift yok." : "Elinde açılacak per " + (g.pairsAllowed(0) ? "ya da çift " : "") + "yok. Taşları seçip ya da perlere sürükleyerek işleyebilirsin."); return; }
         String err = null;
         for (List<Tile> m : more) { String e = g.layMeld(0, m); if (e != null) err = e; }
         act(err);

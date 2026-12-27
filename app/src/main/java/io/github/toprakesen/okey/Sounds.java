@@ -25,6 +25,10 @@ final class Sounds {
     /** Which of TUNES is played when a game is won. */
     int tune;
     private int tuneStream;
+    private static final long TUNE_MS = 5400;
+    /** Steps back while a tune is played. */
+    private final Ambience ambience;
+    private final Runnable tuneOver;
 
     /** A few takes of the same sound, so that no two moves in a row sound alike. */
     private static final class Clip {
@@ -34,7 +38,9 @@ final class Sounds {
         Clip(int... ids) { this.ids = ids; }
     }
 
-    Sounds(Context c) {
+    Sounds(Context c, Ambience ambience) {
+        this.ambience = ambience;
+        tuneOver = () -> ambience.duck(false);
         pool = new SoundPool.Builder().setMaxStreams(10).setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
         wood = clip(c, R.raw.wood1, R.raw.wood2, R.raw.wood3, R.raw.wood4);
@@ -144,20 +150,26 @@ final class Sounds {
         later(delay, () -> {
             stopTune();
             tuneStream = play(won ? gameWin[tune < gameWin.length ? tune : rnd.nextInt(gameWin.length)] : gameLose, 1f, 0);
+            if (tuneStream == 0) return;
+            ambience.duck(true);
+            handler.postDelayed(tuneOver, TUNE_MS);
         });
     }
 
     /** The tune at the end of a game does not go on over the next one. */
     void stopTune() {
-        if (tuneStream != 0) pool.stop(tuneStream);
+        if (tuneStream == 0) return;
+        pool.stop(tuneStream);
         tuneStream = 0;
+        handler.removeCallbacks(tuneOver);
+        ambience.duck(false);
     }
 
     /** The last seconds of a turn. */
     void tick() { play(tick, 1f, 0); }
 
     /** Nothing that was planned is heard after the table is left. */
-    void hush() { handler.removeCallbacksAndMessages(null); pool.autoPause(); }
+    void hush() { stopTune(); handler.removeCallbacksAndMessages(null); pool.autoPause(); }
 
     void release() { hush(); pool.release(); }
 }

@@ -56,6 +56,8 @@ public final class Bot {
             return after - now >= need;
         }
         if (g.discardUseError(pl.seat, d) != null) return false;
+        // an okey is worth more than getting rid of one discard, unless the pair ends the hand
+        if (g.pairsOnlyWithOkey(pl.seat, d) && pl.count() != 2) return false;
         if (!pl.opened && level == 0 && rnd.nextInt(3) == 0) return false;
         // taking it means opening now
         if (!pl.opened && style == Rivals.Style.PATIENT && g.stock.size() >= WAIT) return false;

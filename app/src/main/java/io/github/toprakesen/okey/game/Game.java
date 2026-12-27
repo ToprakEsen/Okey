@@ -267,8 +267,47 @@ public final class Game {
         if (fitsTable(t)) return null;
         if (pl.pairsOpened) {
             if (inAPair(h, t)) return null;
-        } else if (Solver.solve(h, jokers, false, Solver.Goal.COVER, t).forcedUsed) return null;
+        } else {
+            if (Solver.solve(h, jokers, false, Solver.Goal.COVER, t).forcedUsed) return null;
+            // a pair needs a third tile to discard
+            if (pairsAllowed(p) && h.size() > 2 && mate(h, t) != null) return null;
+        }
         return "Bu taşı bu el yere koyamazsın, alamazsın.";
+    }
+
+    /**
+     * 101: may this player lay pairs now? Who opened with pairs always may; who opened with sets/runs
+     * may as soon as somebody else at the table has opened with pairs.
+     */
+    public boolean pairsAllowed(int p) {
+        if (classic() || !players[p].opened) return false;
+        for (Player q : players) if (q.pairsOpened) return true;
+        return false;
+    }
+
+    /** 101: this discard could only be laid as a pair with an okey (so taking it costs the okey). */
+    boolean pairsOnlyWithOkey(int p, Tile t) {
+        Player pl = players[p];
+        if (!pl.opened || pl.pairsOpened || fitsTable(t)) return false;
+        List<Tile> h = pl.hand();
+        h.add(t);
+        if (Solver.solve(h, jokers, false, Solver.Goal.COVER, t).forcedUsed) return false;
+        Tile m = mate(h, t);
+        return m != null && (jokers.isWild(m) || jokers.isWild(t));
+    }
+
+    /** What this tile makes a pair with: its twin, else an okey (an okey: the highest other tile); or null. */
+    private Tile mate(List<Tile> h, Tile t) {
+        Tile best = null;
+        for (Tile x : h) {
+            if (x == t) continue;
+            if (jokers.isWild(t)) {
+                if (!jokers.isWild(x) && (best == null || jokers.n(x) > jokers.n(best))) best = x;
+            } else if (jokers.isWild(x)) {
+                if (best == null) best = x;
+            } else if (jokers.idx(x) == jokers.idx(t)) return x;
+        }
+        return best;
     }
 
     private boolean inAPair(List<Tile> h, Tile t) {
@@ -460,7 +499,7 @@ public final class Game {
         return null;
     }
 
-    /** After opening: lay one more set/run (pair, for pair openers). */
+    /** After opening: lay one more set/run, or a pair (see {@link #pairsAllowed}; pair openers: only pairs). */
     public String layMeld(int p, List<Tile> tiles) {
         List<List<Tile>> one = new ArrayList<>();
         one.add(tiles);
@@ -468,8 +507,9 @@ public final class Game {
         if (e != null) return e;
         Player pl = players[p];
         if (!pl.opened) return "Önce elini açmalısın.";
-        Meld m = Meld.build(tiles, jokers, false, p, pl.pairsOpened);
-        if (m == null) return pl.pairsOpened ? "Bu taşlar çift değil." : "Bu taşlar geçerli bir per değil.";
+        Meld m = Meld.build(tiles, jokers, false, p, true);
+        if (m == null) return pl.pairsOpened || tiles.size() == 2 && pairsAllowed(p) ? "Bu taşlar çift değil." : "Bu taşlar geçerli bir per değil.";
+        if (m.kind == Meld.PAIR && !pairsAllowed(p)) return "Çift koyabilmen için masada çiftten açan biri olmalı.";
         if (pl.pairsOpened && m.kind != Meld.PAIR) return "Çiftten açtığın için yalnız çift koyabilirsin (perlere işleyebilirsin).";
         List<Meld> ms = new ArrayList<>();
         ms.add(m);
@@ -617,15 +657,82 @@ public final class Game {
         return g.size() >= pairsBar(p) ? g : null;
     }
 
-    /** After opening: sets/runs (pairs) the hand could still lay, leaving a tile to discard. */
+    /**
+     * After opening: sets/runs (pairs) the hand could still lay, leaving a tile to discard. When the
+     * table allows both, sets/runs come first unless putting the pairs first lays more tiles.
+     */
     public List<List<Tile>> moreMelds(int p) {
         Player pl = players[p];
         List<Tile> h = pl.hand();
         List<List<Tile>> g;
         if (pl.pairsOpened) g = Solver.pairGroups(h, jokers);
+        else if (pairsAllowed(p)) return runsAndPairs(h);
         else g = Solver.realize(Solver.solve(h, jokers, false, Solver.Goal.COVER, mustUse).groups, h, jokers, mustUse);
         keepOne(g, h.size());
         return g;
+    }
+
+    private List<List<Tile>> runsAndPairs(List<Tile> h) {
+        List<List<Tile>> best = runsThenPairs(h, new ArrayList<>());
+        List<List<Tile>> other = runsThenPairs(h, plainPairs(h));
+        boolean ok = laysTaken(best), otherOk = laysTaken(other);
+        if (otherOk && !ok || otherOk == ok && tiles(other) > tiles(best)) best = other;
+        if (!ok && !otherOk) {
+            // the taken tile has no place yet: a pair of its own, with an okey if need be
+            Tile m = mate(h, mustUse);
+            if (m != null && h.size() > 2) {
+                List<List<Tile>> first = new ArrayList<>();
+                first.add(new ArrayList<>(List.of(mustUse, m)));
+                best = runsThenPairs(h, first);
+            }
+        }
+        return best;
+    }
+
+    /** Is the taken discard laid by these groups, or can it be added to a meld on the table? */
+    private boolean laysTaken(List<List<Tile>> groups) {
+        if (mustUse == null || fitsTable(mustUse)) return true;
+        for (List<Tile> x : groups) if (x.contains(mustUse)) return true;
+        return false;
+    }
+
+    private static int tiles(List<List<Tile>> groups) {
+        int n = 0;
+        for (List<Tile> x : groups) n += x.size();
+        return n;
+    }
+
+    /** Pairs of twins; okeys are left alone. */
+    private List<List<Tile>> plainPairs(List<Tile> h) {
+        List<Tile> plain = new ArrayList<>(h);
+        plain.removeIf(jokers::isWild);
+        return Solver.pairGroups(plain, jokers);
+    }
+
+    /** These pairs, then sets/runs from the rest, then the twins still left; okeys go into pairs only to finish. */
+    private List<List<Tile>> runsThenPairs(List<Tile> h, List<List<Tile>> pairs) {
+        List<List<Tile>> out = new ArrayList<>();
+        List<Tile> rest = new ArrayList<>(h);
+        for (List<Tile> x : pairs) rest.removeAll(x);
+        Tile must = rest.contains(mustUse) ? mustUse : null;
+        out.addAll(Solver.realize(Solver.solve(rest, jokers, false, Solver.Goal.COVER, must).groups, rest, jokers, must));
+        for (List<Tile> x : out) rest.removeAll(x);
+        List<List<Tile>> twins = plainPairs(rest);
+        for (List<Tile> x : twins) rest.removeAll(x);
+        out.addAll(pairs);
+        out.addAll(twins);
+        // okey + tile pairs when exactly one tile is left after them: that one ends the hand
+        List<Tile> wild = new ArrayList<>(), plain = new ArrayList<>();
+        for (Tile t : rest) (jokers.isWild(t) ? wild : plain).add(t);
+        int k = (rest.size() - 1) / 2;
+        if (rest.size() % 2 == 1 && wild.size() >= k && plain.size() >= k) {
+            java.util.Comparator<Tile> taken = java.util.Comparator.comparingInt(t -> t == mustUse ? 0 : 1);
+            wild.sort(taken);
+            plain.sort(taken.thenComparingInt(t -> -jokers.n(t)));
+            for (int i = 0; i < k; i++) out.add(new ArrayList<>(List.of(plain.get(i), wild.get(i))));
+        }
+        keepOne(out, h.size());
+        return out;
     }
 
     /** Makes sure the groups leave at least one tile in hand to discard. */
