@@ -308,6 +308,7 @@ abstract class Skin extends Ink {
     private void row(Row o, double x, double y, double w, double h, double lw, boolean st) {
         float keep = ga;
         if (o.faint.getAsBoolean()) ga *= .4f;
+        if (o.wide && !st) lw = Math.min(lw, 104); // a short name: more room for the many choices
         double yc = y + h / 2, ox = st ? x : x + lw, ow = st ? w : w - lw, oy = st ? y + h * .68 : yc;
         lab(o.label, x, st ? y + h * .3 : yc + 6, st ? (o.kind == Row.TOGGLE ? w - 80 : w) : lw - 14);
         int v = o.get.getAsInt();
@@ -397,7 +398,7 @@ abstract class Skin extends Ink {
         double k = still ? 1 : t - 1.2;
         int n = res.fresh.size(), i = (int) (k / 3.2) % n;
         double e = k % 3.2, a = still ? 1 : n == 1 ? out(k / .4) : Math.min(out(e / .4), cl((3.2 - e) / .3));
-        String s = "Yeni başarım: " + res.fresh.get(i);
+        String s = res.fresh.get(i);
         double w = Math.min(max, wid(s, 18, MED) + 74);
         part(a, 0, 40, () -> {
             sign(cx - w / 2, y, w, 38, 0xFF7A4E0E, 1);

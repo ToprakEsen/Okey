@@ -91,6 +91,7 @@ public final class Records {
         l.add(new Achievement("Kupa", "Kupa sahibi", "Bir turnuva kazan", st.get("cups"), 1));
         l.add(new Achievement("Yol", "Seferin sonu", "Sefer'de Kars'a varıp son durağı geç", st.get("trip_done"), Trip.STOPS.length));
         l.add(new Achievement("30", "Yıldız avcısı", "Sefer'de 30 yıldız topla", st.get("trip_stars"), 30));
+        l.add(new Achievement("Sv", "Görev adamı", "Görevlerle 10. seviyeye ulaş", st.get("task_level"), 10));
         l.add(new Achievement("Gün", "Günün birincisi", "Günün elinde birinci ol", st.get("daily_first"), 1));
         l.add(new Achievement("7", "Müdavim", "7 gün üst üste günün elini oyna", st.get("daily_streak"), 7));
         return l;

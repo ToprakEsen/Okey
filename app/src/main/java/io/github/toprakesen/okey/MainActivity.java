@@ -57,6 +57,7 @@ import io.github.toprakesen.okey.game.Records;
 import io.github.toprakesen.okey.game.Review;
 import io.github.toprakesen.okey.game.Rivals;
 import io.github.toprakesen.okey.game.Solver;
+import io.github.toprakesen.okey.game.Tasks;
 import io.github.toprakesen.okey.game.Tile;
 import io.github.toprakesen.okey.game.Trip;
 
@@ -87,11 +88,14 @@ public final class MainActivity extends Activity implements GameView.Host {
     private boolean counts;
     private Cup cup;
     private Trip trip;
+    private Tasks tasks;
     /** Works out the summary of the hand that just ended. */
     private FutureTask<Summary> summary;
     private Records records;
     /** Earned in the hand that just ended; shown on its result card. */
     private List<Records.Achievement> fresh = new ArrayList<>();
+    /** Tasks done with that hand. */
+    private List<String> told = new ArrayList<>();
     /** The current page, and above it short messages. */
     private FrameLayout stage, over, notes;
     /** The pause screen while a game is stopped, the result of a hand (or the score table), and the main menu of all themes but Keçe. */
@@ -113,12 +117,13 @@ public final class MainActivity extends Activity implements GameView.Host {
         TileArt.style = prefs.tiles();
         boolean before = prefs.played();
         prefs.skin(prefs.skin()); // from now on it stays, whatever else is stored later
-        Look.use(getIntent().getIntExtra("look", prefs.skin()));
+        Look.use(getIntent().getIntExtra("look", prefs.skinNow()));
         String demo = getIntent().getStringExtra("demo");
         this.demo = demo != null;
         daily = new DailyLog(demo == null ? prefs.daily() : demo.equals("daily") ? demoDays() : null);
         cup = demo == null ? Cup.load(prefs.cup()) : null;
         trip = Trip.load(demo == null ? prefs.trip() : "7,5,3,1,7,3,1,0,0,0,0,0,;6;0,0,0,0,0,0");
+        tasks = new Tasks(demo == null ? prefs.tasks() : LocalDate.now().toEpochDay() + ";1,1,0;760");
         // test runs keep their own counters and do not touch the real ones
         if (demo != null) records = new Records(demoStore(demo.equals("stats")));
         else records = new Records(new Records.Store() {
@@ -155,6 +160,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         }
         else if (demo.equals("lesson")) startLesson();
         else if (demo.equals("daily")) showDaily();
+        else if (demo.equals("tasks")) showTasks();
         else if (demo.equals("trip")) showTrip();
         else if (demo.equals("tripplay")) playTrip(getIntent().getIntExtra("tab", 0));
         else if (demo.equals("tripwin")) showDemoTrip();
@@ -311,6 +317,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         ambience.start();
         immersive(getWindow());
         if (game == null) maybeCheckUpdate(false);
+        if (game == null && !inSettings && !demo && prefs.daySkin() && prefs.themesShown() && Look.skin != prefs.skinNow()) showMenu(); // a new day
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
@@ -357,6 +364,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     private void showMenu() {
         sounds.stopTune();
         leaveGame();
+        if (!demo && prefs.daySkin() && Look.skin != prefs.skinNow()) { Look.use(prefs.skinNow()); voices(); }
         inSettings = false;
         setBackHandler(false);
         keceMenu = null;
@@ -366,14 +374,12 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (Look.skin != Skin.KECE) { showSkinMenu(); return; }
 
         LocalDate today = LocalDate.now();
-        int[] mine = daily.get(today);
-        int streak = daily.streak(today);
         boolean saved = prefs.savedGame() != null;
         List<KeceMenu.Item> games = new ArrayList<>(), extras = new ArrayList<>(), small = new ArrayList<>();
         games.add(new KeceMenu.Item("Klasik Okey", "14 taş · gösterge", () -> askNewGame(Game.Mode.CLASSIC, false)));
         games.add(new KeceMenu.Item("101 Okey", "101 ile aç · işle", () -> askNewGame(Game.Mode.YUZBIR, false)));
         games.add(new KeceMenu.Item("Eşli 101", "karşındaki bot eşin", () -> askNewGame(Game.Mode.YUZBIR, true)));
-        extras.add(new KeceMenu.Item("Günün Eli", mine != null ? "bugün " + mine[1] + ". oldun" : streak > 0 ? streak + " günlük serin var" : "herkese aynı taşlar", this::showDaily));
+        extras.add(new KeceMenu.Item("Günün Eli", dailyLine(), this::showDailyOrTasks));
         extras.add(new KeceMenu.Item("Turnuva", cupLine(), this::showCupOrTrip));
         small.add(new KeceMenu.Item("Ayarlar", null, this::showSettings));
         small.add(new KeceMenu.Item("Kurallar", null, this::showRules));
@@ -387,6 +393,19 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     private Skin skin() { return Skin.of(Look.skin, this, prefs); }
+
+    /** The menu's key for the hand of the day and the tasks: what is left of them. */
+    private String dailyLine() {
+        LocalDate today = LocalDate.now();
+        int left = tasks.left(today), streak = daily.streak(today);
+        if (daily.get(today) == null) return streak > 0 ? streak + " günlük serin var" : "el ve " + (left == 0 ? "görevler" : left + " görev");
+        return left > 0 ? left + " görev kaldı" : "bugün tamam";
+    }
+
+    private void showDailyOrTasks() {
+        LocalDate today = LocalDate.now();
+        if (daily.get(today) != null && tasks.left(today) > 0) showTasks(); else showDaily();
+    }
 
     /** The menu's key for the tournament and Sefer: what waits there. */
     private String cupLine() {
@@ -430,7 +449,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             }
             c.restore();
         }, i -> {
-            if (!demo) { prefs.skin(i); prefs.themesShown(true); }
+            if (!demo) { prefs.skin(i); prefs.daySkin(false); prefs.themesShown(true); }
             Look.use(i);
             voices();
             showMenu();
@@ -467,15 +486,12 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     private void fillMenu(Skin s) {
-        LocalDate today = LocalDate.now();
-        int[] mine = daily.get(today);
-        int streak = daily.streak(today);
         if (prefs.savedGame() != null) s.resume = new Skin.Item("Devam et", prefs.savedSummary(), "play", 2, this::resumeGame);
         s.quick = new Skin.Item("Hemen oyna", "101 Okey · yeni oyun", "play", 2, () -> askNewGame(Game.Mode.YUZBIR, false));
         s.games = new Skin.Item[]{new Skin.Item("Klasik Okey", "14 taş, gösterge", "14", 2, () -> askNewGame(Game.Mode.CLASSIC, false)),
                 new Skin.Item("101 Okey", "101 ile aç, işle", "101", 0, () -> askNewGame(Game.Mode.YUZBIR, false)),
                 new Skin.Item("Eşli 101", "karşındaki eşin", "2", 1, () -> askNewGame(Game.Mode.YUZBIR, true))};
-        s.daily = new Skin.Item("Günün Eli", mine != null ? "bugün " + mine[1] + ". oldun" : streak > 0 ? streak + " günlük serin var" : "herkese aynı taşlar", null, 0, this::showDaily);
+        s.daily = new Skin.Item("Günün Eli", dailyLine(), null, 0, this::showDailyOrTasks);
         s.cup = new Skin.Item("Turnuva", cupLine(), "cup", 1, this::showCupOrTrip);
         s.small = new Skin.Item[]{new Skin.Item("Ayarlar", null, "gear", 3, this::showSettings), new Skin.Item("Kurallar", null, "book", 2, this::showRules),
                 new Skin.Item("Öğretici", null, "q", 3, this::startLesson), new Skin.Item("İstatistik", null, "bars", 0, this::showStats)};
@@ -791,7 +807,8 @@ public final class MainActivity extends Activity implements GameView.Host {
                 if ((trip.fresh & 1) != 0) e.mine = true; // on to the next town, whoever won
             }
             if (!r.winningHand.isEmpty()) { e.hand = grouped(r.winningHand, game.jokers); e.jokers = game.jokers; }
-            for (Records.Achievement a : fresh) e.fresh.add(a.title + " · " + a.detail);
+            for (Records.Achievement a : fresh) e.fresh.add("Yeni başarım: " + a.title + " · " + a.detail);
+            e.fresh.addAll(told);
             if (summary != null) e.more = new Skin.Item("El özeti", null, "bars", 0, this::showSummary);
             e.home = new Skin.Item("Ana menü", null, "home", 3, this::showMenu);
             e.next = over && kind == Kind.DAILY ? new Skin.Item("Günün eli", null, "play", 3, this::showDaily)
@@ -845,6 +862,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     @Override public void onHandOver(Game.HandResult r) {
         if (game == null) return;
         fresh = new ArrayList<>();
+        told = new ArrayList<>();
         if (kind == Kind.LESSON) return;
         final Review rv = game.review;
         summary = rv.isEmpty() ? null : new FutureTask<>(() -> new Summary(rv));
@@ -852,6 +870,9 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (r.gameOver && !demo && kind == Kind.NORMAL) prefs.clearSave();
         if (kind == Kind.DAILY && !counts) return; // practice
         fresh = records.record(game, r, level);
+        told = tasks.hand(LocalDate.now(), game, r, kind == Kind.DAILY ? Tasks.Place.DAILY : kind == Kind.CUP ? Tasks.Place.CUP : kind == Kind.TRIP ? Tasks.Place.TRIP : Tasks.Place.TABLE, level);
+        if (!demo) prefs.tasks(tasks.save());
+        fresh.addAll(records.reach("task_level", tasks.level()));
         if (kind == Kind.TRIP) { // the road and the game are kept together, so that no hand counts twice
             trip.hand(game, r);
             if (!demo) prefs.trip(trip.save(), r.gameOver ? null : game.save());
@@ -1055,7 +1076,76 @@ public final class MainActivity extends Activity implements GameView.Host {
         }
         nums.setPadding(0, px(14), 0, 0);
         b.addView(nums);
-        openPage("Günün Eli", new MenuArt.Backdrop(this, prefs.theme()), cols);
+        openPage("Günün Eli", new MenuArt.Backdrop(this, prefs.theme()), cols, dailyOrTasks(0));
+    }
+
+    private View dailyOrTasks(int now) {
+        return segments(new String[]{"Günün eli", "Görevler"}, now, i -> { if (i != now) { if (i == 0) showDaily(); else showTasks(); } });
+    }
+
+    /** The three tasks of today and the level. */
+    private void showTasks() {
+        leaveGame();
+        final LocalDate today = LocalDate.now();
+        LinearLayout cols = new LinearLayout(this);
+        cols.setPadding(0, px(6), 0, px(20));
+        LinearLayout first = column(cols), second = column(cols);
+        ((LinearLayout.LayoutParams) first.getLayoutParams()).weight = 1.5f;
+        LinearLayout a = section(first, "BUGÜNÜN GÖREVLERİ");
+        for (int i = 0; i < 3; i++) {
+            Tasks.Kind k = Tasks.of(today, i);
+            boolean done = tasks.done(today, i);
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(px(12), px(9), px(12), px(9));
+            row.setBackground(surface(done ? 0x333FB27F : 0x14FFFFFF, done ? 0x333FB27F : 0x14FFFFFF, 12, 0));
+            row.addView(new Fx.Star(this, done), new LinearLayout.LayoutParams(px(26), px(26)));
+            LinearLayout mid = new LinearLayout(this);
+            mid.setOrientation(LinearLayout.VERTICAL);
+            mid.setPadding(px(12), 0, px(12), 0);
+            TextView t = label(k.text, 15, 0xFFFFFFFF);
+            t.setGravity(Gravity.START);
+            mid.addView(t);
+            if (k.need > 1 && !done) {
+                LinearLayout prog = new LinearLayout(this);
+                prog.setGravity(Gravity.CENTER_VERTICAL);
+                prog.addView(new Fx.Bar(this, tasks.have(today, i) / (float) k.need, 0xFFE8B04B), new LinearLayout.LayoutParams(0, px(5), 1));
+                TextView n = label(tasks.have(today, i) + "/" + k.need, 12, 0x99FFFFFF);
+                n.setPadding(px(8), 0, 0, 0);
+                prog.addView(n);
+                mid.addView(prog, rowLp());
+            }
+            row.addView(mid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            row.addView(title(done ? "tamam" : "+" + Tasks.POINTS[i], 15, done ? 0xFF8FE3B0 : 0xFFF4C872));
+            LinearLayout.LayoutParams lp = rowLp();
+            lp.topMargin = px(8);
+            a.addView(row, lp);
+        }
+        TextView foot = label(tasks.left(today) == 0 ? "Hepsi tamam. Yarın üç yeni görev var." : "Üçünü de bitirince +" + Tasks.ALL + " puan daha. Her gün yenilenir.", 13, 0xB3FFFFFF);
+        foot.setGravity(Gravity.START);
+        foot.setPadding(0, px(10), 0, 0);
+        a.addView(foot);
+
+        int l = tasks.level(), from = Tasks.from(l), to = Tasks.from(l + 1);
+        LinearLayout b = section(second, "SEVİYEN");
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(new Fx.Badge(this, Integer.toString(l), true), new LinearLayout.LayoutParams(px(72), px(78)));
+        TextView t = title(Tasks.title(l) + "\n" + l + ". seviye", 18, 0xFFFFFFFF);
+        t.setGravity(Gravity.START);
+        t.setPadding(px(14), 0, 0, 0);
+        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        b.addView(row, rowLp());
+        LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(8));
+        bar.topMargin = px(12);
+        b.addView(new Fx.Bar(this, (tasks.points() - from) / (float) (to - from), 0xFFE8B04B), bar);
+        TextView p = label(tasks.points() + " puan · sonraki seviyeye " + (to - tasks.points()), 13, 0xE6FFFFFF);
+        p.setPadding(0, px(6), 0, 0);
+        b.addView(p);
+        TextView how = label("Oynadığın her el " + Tasks.HAND + ", kazandığın her oyun " + Tasks.GAME + " puan getirir.", 13, 0x99FFFFFF);
+        how.setPadding(0, px(10), 0, 0);
+        b.addView(how);
+        openPage("Görevler", new MenuArt.Backdrop(this, prefs.theme()), cols, dailyOrTasks(1));
     }
 
     private static LinearLayout.LayoutParams fill() {
@@ -1305,7 +1395,7 @@ public final class MainActivity extends Activity implements GameView.Host {
 
         KeceSettings.Page look = s.page("Görünüm", Marks.BRUSH, null, 0xFFD98200);
         Runnable tiles = () -> s.tiles(prefs.tiles(), prefs.bigTiles(), prefs.okeyDown());
-        look.levels("Arayüz", Skin.NAMES, Skin.KECE, i -> { if (i != Skin.KECE) changeSkin(i); });
+        look.levels("Arayüz", looks(), prefs.daySkin() ? Skin.NAMES.length : Skin.KECE, i -> { if (i != (prefs.daySkin() ? Skin.NAMES.length : Skin.KECE)) changeSkin(i); });
         look.levels("Masa rengi", Themes.NAMES, prefs.theme(), i -> { prefs.theme(i); s.theme(i); });
         look.levels("Istaka", Themes.RACKS, prefs.rack(), i -> { prefs.rack(i); s.rack(i); });
         look.levels("Taşlar", Themes.TILES, prefs.tiles(), i -> { prefs.tiles(i); TileArt.style = i; tiles.run(); });
@@ -1336,9 +1426,17 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private static final int[] HANDS = {1, 3, 5, 7, 9}, POINTS = {10, 20, 30}, SECONDS = {0, 15, 30, 60};
 
+    /** The themes, and at the end another one every day. */
+    private static String[] looks() {
+        String[] s = java.util.Arrays.copyOf(Skin.NAMES, Skin.NAMES.length + 1);
+        s[Skin.NAMES.length] = "Her gün";
+        return s;
+    }
+
     private void changeSkin(int i) {
-        prefs.skin(i);
-        Look.use(i);
+        prefs.daySkin(i == Skin.NAMES.length);
+        if (i < Skin.NAMES.length) prefs.skin(i);
+        Look.use(prefs.skinNow());
         voices();
         settingsTab = 2;
         showSettings();
@@ -1364,7 +1462,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         play.rows.add(toggleRow("Katlamalı 101", "Her açış bir öncekini geçmeli", prefs::doubling, prefs::doubling));
         play.rows.add(toggleRow("Okeyi kaptırana ceza", "Rakip okeyini alırsa 101 yazar", prefs::okeyPenalty, prefs::okeyPenalty));
 
-        Skin.Row themes = levelRow("Arayüz", Skin.NAMES, () -> Look.skin, i -> { if (i != Look.skin) changeSkin(i); });
+        Skin.Row themes = levelRow("Arayüz", looks(), () -> prefs.daySkin() ? Skin.NAMES.length : Look.skin, i -> { if (i != (prefs.daySkin() ? Skin.NAMES.length : Look.skin)) changeSkin(i); });
         themes.wide = true;
         look.rows.add(themes);
         if (Look.skin == Skin.KAHVE) {
@@ -1624,6 +1722,8 @@ public final class MainActivity extends Activity implements GameView.Host {
             + "• Günün Eli: her gün tek el 101. Taşlar ve rakipler o gün herkese aynıdır; sonucunu paylaşıp arkadaşlarınla karşılaştırabilirsin.\n"
             + "• Turnuva: 16 oyuncu, üç tur. Masanın ilk ikisi üst tura çıkar, finali kazanan kupayı alır. Rakipler her turda güçlenir.\n"
             + "• Sefer (Turnuva sayfasında): Edirne'den Kars'a 12 durak. Her durağın kuralı, rakipleri ve üç yıldızı başka; ilk yıldızın hedefini tutturunca yol açılır. Kaçırdığın yıldızlar için durağı yeniden oynayabilirsin.\n"
+            + "• Görevler (Günün Eli sayfasında): her gün üç küçük görev. Puanlar seviyeni yükseltir; oynadığın her el de biraz puan getirir.\n"
+            + "• Yedek (İstatistik sayfasının altında): bütün ilerlemeni bir dosyaya kaydeder ya da dosyadan geri yükler.\n"
             + "• Rakiplerin huyu isimlerine bağlıdır ve hiç değişmez: kimi çifte gider, kimi okeyini saklar, kimi açmak için acele etmez. Oyunda bir rakibe dokununca huyu yazar.\n"
             + "• El özeti: el bitince hangi hamlenin sana zaman kaybettirdiğini gösterir.\n\n"
             + "KISAYOLLAR\n"
@@ -1708,7 +1808,68 @@ public final class MainActivity extends Activity implements GameView.Host {
             c.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             line.addView(c, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         }
+        LinearLayout safe = section(all, "YEDEK");
+        TextView about = label("Ayarların, istatistiklerin, başarımların, Sefer yıldızların ve yarım oyunların tek bir dosyada. Telefon değiştirince ya da uygulamayı silince geri yükleyebilirsin.", 13, 0xCCFFFFFF);
+        about.setGravity(Gravity.START);
+        about.setPadding(0, px(8), 0, px(12));
+        safe.addView(about);
+        LinearLayout keys = new LinearLayout(this);
+        keys.addView(press("Yedekten yükle", false, () -> pickFile(LOAD)), growLp());
+        keys.addView(press("Dosyaya kaydet", true, () -> pickFile(STORE)), growLp());
+        safe.addView(keys);
         openPage("İstatistik ve başarımlar", new MenuArt.Backdrop(this, prefs.theme()), all);
+    }
+
+    // ------------------------------------------------------------------ backup
+
+    private static final int STORE = 1, LOAD = 2;
+
+    /** Android's own file window: the app needs no permission for it. */
+    @SuppressWarnings("deprecation")
+    private void pickFile(int what) {
+        Intent i = new Intent(what == STORE ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+        if (what == STORE) i.setType("text/plain").putExtra(Intent.EXTRA_TITLE, "okey-yedek-" + LocalDate.now() + ".txt");
+        else i.setType("*/*"); // some file managers forget the kind of a file
+        try {
+            startActivityForResult(i, what);
+        } catch (android.content.ActivityNotFoundException e) {
+            toast("Bu telefonda dosya seçici bulunamadı.");
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override protected void onActivityResult(int what, int result, Intent data) {
+        super.onActivityResult(what, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (what == STORE) {
+            try (java.io.OutputStream o = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                o.write(prefs.backup().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                o.flush();
+            } catch (Exception e) {
+                toast("Yedek yazılamadı. Başka bir yer dene.");
+                return;
+            }
+            toast("Yedek kaydedildi.");
+        } else if (what == LOAD) {
+            java.util.Map<String, Object> m;
+            try (java.io.InputStream in = getContentResolver().openInputStream(data.getData())) {
+                java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                byte[] part = new byte[8192];
+                for (int n; (n = in.read(part)) > 0; ) {
+                    b.write(part, 0, n);
+                    if (b.size() > 4_000_000) throw new IllegalArgumentException("too big");
+                }
+                m = io.github.toprakesen.okey.game.Backup.read(new String(b.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+            } catch (Exception e) {
+                toast("Bu dosya okey yedeği değil ya da bozulmuş.");
+                return;
+            }
+            Object hands = m.get("stat_hands"), road = m.get("trip");
+            int stars = Trip.load(road instanceof String ? (String) road : null).stars();
+            confirm("Yedekte " + (hands == null ? 0 : hands) + " oynanmış el ve " + stars + " Sefer yıldızı var. Şu anki her şeyin (" + records.get("hands") + " el, " + trip.stars() + " yıldız) yerine geçsin mi?", "Yükle", () -> {
+                if (prefs.restore(m)) recreate(); else toast("Yedek yüklenemedi.");
+            });
+        }
     }
 
     // ------------------------------------------------------------------ updates

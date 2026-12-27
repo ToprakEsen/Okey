@@ -40,6 +40,37 @@ final class Prefs {
     }
     void skin(int v) { sp.edit().putInt("masa", v).apply(); }
 
+    /** Another theme every day, one after the other. */
+    boolean daySkin() { return sp.getBoolean("daySkin", false); }
+    void daySkin(boolean v) { sp.edit().putBoolean("daySkin", v).apply(); }
+
+    /** The theme to show now. */
+    int skinNow() { return daySkin() ? (int) Math.floorMod(java.time.LocalDate.now().toEpochDay(), (long) Skin.NAMES.length) : skin(); }
+
+    /** Tasks.save */
+    String tasks() { return sp.getString("tasks", null); }
+    void tasks(String v) { sp.edit().putString("tasks", v).apply(); }
+
+    /** Everything as text; when the last look for updates was is this phone's own affair. */
+    String backup() {
+        java.util.Map<String, Object> m = new java.util.HashMap<>(sp.getAll());
+        m.remove("lastUpdateCheck");
+        return io.github.toprakesen.okey.game.Backup.write(m);
+    }
+
+    /** Puts what a backup holds in the place of everything here. */
+    boolean restore(java.util.Map<String, Object> m) {
+        SharedPreferences.Editor e = sp.edit().clear();
+        for (java.util.Map.Entry<String, Object> x : m.entrySet()) {
+            Object v = x.getValue();
+            if (v instanceof Integer) e.putInt(x.getKey(), (Integer) v);
+            else if (v instanceof Long) e.putLong(x.getKey(), (Long) v);
+            else if (v instanceof Boolean) e.putBoolean(x.getKey(), (Boolean) v);
+            else e.putString(x.getKey(), (String) v);
+        }
+        return e.commit();
+    }
+
     /** The app was used here before the themes came. */
     boolean played() { return sp.contains("lessonOffered"); }
 

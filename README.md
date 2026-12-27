@@ -86,6 +86,7 @@
 | 📅 **Günün Eli** | Her gün tek el 101; taşlar ve rakipler o gün herkese aynı. Sonucunu paylaş, arkadaşlarınla karşılaştır, serini koru |
 | 🏆 **Turnuva** | 16 oyuncu, üç tur. Masanın ilk ikisi üst tura çıkar, finali kazanan kupayı alır. Rakipler her turda güçlenir; klasik ya da 101 |
 | 🗺️ **Sefer** | Türkiye haritasında Edirne'den Kars'a 12 durak. Her durağın kuralı, rakipleri ve üç yıldızlık hedefi başka; ilk hedef yolu açar, kaçan yıldızlar için geri dönülür |
+| ✅ **Günlük görevler** | Her gün kolay, orta ve zor üç küçük görev; puanları seviyeni Çaylak'tan Okey Piri'ne yükseltir |
 | 🎭 **Karakterli rakipler** | Fatma çifte gider, Mehmet okeyini saklar, Hasan acele etmez… Huylar isme bağlıdır; oyunda rakibe dokununca yazar |
 | 🔍 **El özeti** | El bitince: "1. turda attığın siyah 9 taşını tutsaydın 4. turda 110 ile açabilirdin." Elinin tur tur gelişimiyle birlikte |
 
@@ -125,8 +126,10 @@
 | 🎨 **Masa ve taşlar** | Masa: yeşil, lacivert, bordo, ahşap · Istaka: ceviz, meşe, siyah (Kahvehane ve Keçe'de) · Taş: fildişi, beyaz, koyu; istersen büyük rakamlı |
 | ⏱️ **Hamle süresi** | İsteğe bağlı 15 / 30 / 60 sn; süre dolunca taş senin yerine çekilip atılır |
 | 📊 **El sonu ve istatistik** | Kazanan, sayarak artan puanlar, kazanınca konfeti; oyun türüne göre kazanma yüzdesi, en yüksek açılış, galibiyet serisi |
-| 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 17 madalya, ilerleme çubuklarıyla |
+| 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 18 madalya, ilerleme çubuklarıyla |
 | 🎭 **Yedi tema** | Kahvehane, Keçe, Otağ, Çini, Şerit, Tuhaf, Maske. Her birinin menüsü, masası, ayarları, duraklatma ve el sonu ekranı, Seri/Çift Diz tuşları kendine özgü; ayarlardan değişir |
+| 📆 **Günün teması** | Arayüz satırında **Her gün**'ü seçersen tema her gün kendiliğinden değişir |
+| 💼 **Yedek** | Bütün ilerlemen tek dosyada: İstatistik sayfasından kaydet, yeni telefonda geri yükle. Bozuk dosyayı kabul etmez |
 | 👋 **Tema tanıtımı** | İlk açılışta temalar kaydırılarak gezilir; masa, ana menü ve duraklatma ekranı gösterilir, beğendiğinle başlarsın |
 | ⚙️ **Ayarlar** | Oyuncu, Oyun, Görünüm, Ses: her tema kendi biçiminde gösterir (Kahvehane'de bir defter, Maske'de kadife oda) |
 | ⏸️ **Duraklatma ekranı** | Botlar ve süre gerçekten durur; masa arkada bulanıklaşır. Ses, uğultu ve müzik buradan da ayarlanır |
@@ -204,6 +207,8 @@ app/src/main/java/io/github/toprakesen/okey/
 │   ├── DailyLog.java  Günün eli ve sonuçları
 │   ├── Cup.java       Turnuva
 │   ├── Trip.java      Sefer
+│   ├── Tasks.java     Günlük görevler ve seviye
+│   ├── Backup.java    Yedek dosyası
 │   ├── Review.java    El özeti
 │   ├── Meld.java      Yerdeki perler ve işleme
 │   ├── Records.java   İstatistik ve başarımlar
