@@ -89,6 +89,8 @@ public final class Records {
         l.add(new Achievement("150", "Büyük açılış", "101'de en az 150 ile aç", st.get("best_open"), 150));
         l.add(new Achievement("100", "Emektar", "100 el oyna", st.get("hands"), 100));
         l.add(new Achievement("Kupa", "Kupa sahibi", "Bir turnuva kazan", st.get("cups"), 1));
+        l.add(new Achievement("Yol", "Seferin sonu", "Sefer'de Kars'a varıp son durağı geç", st.get("trip_done"), Trip.STOPS.length));
+        l.add(new Achievement("30", "Yıldız avcısı", "Sefer'de 30 yıldız topla", st.get("trip_stars"), 30));
         l.add(new Achievement("Gün", "Günün birincisi", "Günün elinde birinci ol", st.get("daily_first"), 1));
         l.add(new Achievement("7", "Müdavim", "7 gün üst üste günün elini oyna", st.get("daily_streak"), 7));
         return l;

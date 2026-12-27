@@ -85,6 +85,7 @@
 | 🎓 **Öğretici** | Okeyi hiç bilmeyenler için dokuz adımlık, oynayarak öğreten bir el: diz, çek, aç, at, işle, okeyi al, bitir |
 | 📅 **Günün Eli** | Her gün tek el 101; taşlar ve rakipler o gün herkese aynı. Sonucunu paylaş, arkadaşlarınla karşılaştır, serini koru |
 | 🏆 **Turnuva** | 16 oyuncu, üç tur. Masanın ilk ikisi üst tura çıkar, finali kazanan kupayı alır. Rakipler her turda güçlenir; klasik ya da 101 |
+| 🗺️ **Sefer** | Türkiye haritasında Edirne'den Kars'a 12 durak. Her durağın kuralı, rakipleri ve üç yıldızlık hedefi başka; ilk hedef yolu açar, kaçan yıldızlar için geri dönülür |
 | 🎭 **Karakterli rakipler** | Fatma çifte gider, Mehmet okeyini saklar, Hasan acele etmez… Huylar isme bağlıdır; oyunda rakibe dokununca yazar |
 | 🔍 **El özeti** | El bitince: "1. turda attığın siyah 9 taşını tutsaydın 4. turda 110 ile açabilirdin." Elinin tur tur gelişimiyle birlikte |
 
@@ -97,12 +98,20 @@
   <img src="docs/el-ozeti.png" width="49%" alt="El özeti">
 </p>
 
+<p align="center">
+  <img src="docs/sefer.png" width="49%" alt="Sefer haritası">
+  <img src="docs/cikan-taslar.png" width="49%" alt="Çıkan taşlar tablosu">
+</p>
+
 ## Özellikler
 
 | | |
 |---|---|
 | 🎯 **İki sıralı ıstaka** | Taşları sürükle-bırakla diz; bir taşa iki kez dokunmak onu atar |
 | 🧩 **Seri Diz / Çift Diz** | Perleri ya da çiftleri tek dokunuşla yan yana dizer (101'de açılışta en çok puanı getirecek perleri öne alır) |
+| ↩️ **Geri Al** | Açtığın, işlediğin ya da attığın taşı geri alır; attığın taş sıradaki oyuncu çekene kadar dönebilir |
+| 🧮 **Çıkan taşlar** | Göstergeye ya da okeye dokun: her taştan kaç tane çıktığı, kaçının sende olduğu, kaçının görünmediği tek tabloda |
+| ⏩ **Oyun hızı** | Yavaş, normal, hızlı: rakiplerin düşünmesi ve taşların dağıtılması |
 | 💡 **İpucu** | Ne yapman gerektiğini söyler: soldakini al ya da desteden çek, aç, işle, hangi taşı atacağın (taşı da seçer). "Aç (133)" düğmesi açılış puanını gösterir |
 | 🔢 **Elin kaç** | 101'de elindeki perlerin puanı, açana kadar ıstakanın sol üstünde hep yazar; yetince yeşile döner |
 | 💾 **Kaldığın yerden devam** | Oyundan çıkınca ya da telefon uygulamayı kapatınca oyun kaydedilir; menüde **Devam Et** ile sürer |
@@ -116,7 +125,7 @@
 | 🎨 **Masa ve taşlar** | Masa: yeşil, lacivert, bordo, ahşap · Istaka: ceviz, meşe, siyah (Kahvehane ve Keçe'de) · Taş: fildişi, beyaz, koyu; istersen büyük rakamlı |
 | ⏱️ **Hamle süresi** | İsteğe bağlı 15 / 30 / 60 sn; süre dolunca taş senin yerine çekilip atılır |
 | 📊 **El sonu ve istatistik** | Kazanan, sayarak artan puanlar, kazanınca konfeti; oyun türüne göre kazanma yüzdesi, en yüksek açılış, galibiyet serisi |
-| 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 15 madalya, ilerleme çubuklarıyla |
+| 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 17 madalya, ilerleme çubuklarıyla |
 | 🎭 **Yedi tema** | Kahvehane, Keçe, Otağ, Çini, Şerit, Tuhaf, Maske. Her birinin menüsü, masası, ayarları, duraklatma ve el sonu ekranı, Seri/Çift Diz tuşları kendine özgü; ayarlardan değişir |
 | 👋 **Tema tanıtımı** | İlk açılışta temalar kaydırılarak gezilir; masa, ana menü ve duraklatma ekranı gösterilir, beğendiğinle başlarsın |
 | ⚙️ **Ayarlar** | Oyuncu, Oyun, Görünüm, Ses: her tema kendi biçiminde gösterir (Kahvehane'de bir defter, Maske'de kadife oda) |
@@ -194,6 +203,7 @@ app/src/main/java/io/github/toprakesen/okey/
 │   ├── Lesson.java    Öğretici el
 │   ├── DailyLog.java  Günün eli ve sonuçları
 │   ├── Cup.java       Turnuva
+│   ├── Trip.java      Sefer
 │   ├── Review.java    El özeti
 │   ├── Meld.java      Yerdeki perler ve işleme
 │   ├── Records.java   İstatistik ve başarımlar

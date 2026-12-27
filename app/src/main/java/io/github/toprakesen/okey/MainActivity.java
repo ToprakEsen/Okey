@@ -58,6 +58,7 @@ import io.github.toprakesen.okey.game.Review;
 import io.github.toprakesen.okey.game.Rivals;
 import io.github.toprakesen.okey.game.Solver;
 import io.github.toprakesen.okey.game.Tile;
+import io.github.toprakesen.okey.game.Trip;
 
 /** Menu, settings and dialogs; hosts the table (GameView) while a game runs. Checks for updates. */
 public final class MainActivity extends Activity implements GameView.Host {
@@ -66,7 +67,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     private static final String APP_URL = "https://github.com/ToprakEsen/Okey-releases/releases/latest";
 
     /** What the running game belongs to; each kind has its own place for an unfinished game. */
-    private enum Kind { NORMAL, DAILY, CUP, LESSON }
+    private enum Kind { NORMAL, DAILY, CUP, TRIP, LESSON }
     private static final long CHECK_EVERY_MS = 3 * 60 * 60 * 1000L;
 
     private Prefs prefs;
@@ -85,6 +86,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     private LocalDate day;
     private boolean counts;
     private Cup cup;
+    private Trip trip;
     /** Works out the summary of the hand that just ended. */
     private FutureTask<Summary> summary;
     private Records records;
@@ -116,6 +118,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         this.demo = demo != null;
         daily = new DailyLog(demo == null ? prefs.daily() : demo.equals("daily") ? demoDays() : null);
         cup = demo == null ? Cup.load(prefs.cup()) : null;
+        trip = Trip.load(demo == null ? prefs.trip() : "7,5,3,1,7,3,1,0,0,0,0,0,;6;0,0,0,0,0,0");
         // test runs keep their own counters and do not touch the real ones
         if (demo != null) records = new Records(demoStore(demo.equals("stats")));
         else records = new Records(new Records.Store() {
@@ -152,6 +155,9 @@ public final class MainActivity extends Activity implements GameView.Host {
         }
         else if (demo.equals("lesson")) startLesson();
         else if (demo.equals("daily")) showDaily();
+        else if (demo.equals("trip")) showTrip();
+        else if (demo.equals("tripplay")) playTrip(getIntent().getIntExtra("tab", 0));
+        else if (demo.equals("tripwin")) showDemoTrip();
         else if (demo.equals("cupplay")) {
             cup = Cup.start(Game.Mode.YUZBIR, new Random());
             playCup();
@@ -219,6 +225,21 @@ public final class MainActivity extends Activity implements GameView.Host {
         showCup();
     }
 
+    /** The end of a game on the road that earned a star. */
+    private void showDemoTrip() {
+        for (int n = 0; n < 60; n++) {
+            Trip t = Trip.load("0,0,0,0,0,0,0,0,0,0,0,0,;0;0,0,0,0,0,0");
+            Game g = t.start(0, prefs.name(), n);
+            playOut(g, 1, n);
+            if (g.phase != Game.Phase.GAME_OVER || !g.players[0].opened) continue;
+            trip = t;
+            play(g, Kind.TRIP, 0, 1, Trip.STOPS[0].town);
+            onHandOver(g.last);
+            ui.postDelayed(() -> onHandEnd(g.last), 600);
+            return;
+        }
+    }
+
     /** A hand whose summary names a missed chance. */
     private void showDemoSummary() {
         for (int n = 0; n < 200; n++) {
@@ -274,6 +295,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (kind != Kind.NORMAL) {
             String s = game.phase == Game.Phase.GAME_OVER ? null : game.save();
             if (kind == Kind.CUP) prefs.cupSave(s);
+            else if (kind == Kind.TRIP) prefs.trip(trip.save(), s);
             else if (counts) prefs.dailySave(day.toString(), s);
             return;
         }
@@ -352,7 +374,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         games.add(new KeceMenu.Item("101 Okey", "101 ile aç · işle", () -> askNewGame(Game.Mode.YUZBIR, false)));
         games.add(new KeceMenu.Item("Eşli 101", "karşındaki bot eşin", () -> askNewGame(Game.Mode.YUZBIR, true)));
         extras.add(new KeceMenu.Item("Günün Eli", mine != null ? "bugün " + mine[1] + ". oldun" : streak > 0 ? streak + " günlük serin var" : "herkese aynı taşlar", this::showDaily));
-        extras.add(new KeceMenu.Item("Turnuva", cup != null && cup.running() ? Cup.ROUNDS[cup.round] + " seni bekliyor" : "16 oyuncu, tek kupa", this::showCup));
+        extras.add(new KeceMenu.Item("Turnuva", cupLine(), this::showCupOrTrip));
         small.add(new KeceMenu.Item("Ayarlar", null, this::showSettings));
         small.add(new KeceMenu.Item("Kurallar", null, this::showRules));
         small.add(new KeceMenu.Item("Öğretici", null, this::startLesson));
@@ -365,6 +387,18 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     private Skin skin() { return Skin.of(Look.skin, this, prefs); }
+
+    /** The menu's key for the tournament and Sefer: what waits there. */
+    private String cupLine() {
+        if (cup != null && cup.running()) return Cup.ROUNDS[cup.round] + " seni bekliyor";
+        return onTheRoad() ? "Sefer: " + Trip.STOPS[nextStop()].town : "kupa ya da Sefer";
+    }
+
+    private boolean onTheRoad() { return trip.done() > 0 || !demo && prefs.tripSave() != null; }
+
+    private void showCupOrTrip() {
+        if ((cup == null || !cup.running()) && onTheRoad()) showTrip(); else showCup();
+    }
 
     /** The first start: the themes introduce themselves. Who played before keeps the own one unless another is chosen. */
     private void showMeet(boolean known) {
@@ -442,7 +476,7 @@ public final class MainActivity extends Activity implements GameView.Host {
                 new Skin.Item("101 Okey", "101 ile aç, işle", "101", 0, () -> askNewGame(Game.Mode.YUZBIR, false)),
                 new Skin.Item("Eşli 101", "karşındaki eşin", "2", 1, () -> askNewGame(Game.Mode.YUZBIR, true))};
         s.daily = new Skin.Item("Günün Eli", mine != null ? "bugün " + mine[1] + ". oldun" : streak > 0 ? streak + " günlük serin var" : "herkese aynı taşlar", null, 0, this::showDaily);
-        s.cup = new Skin.Item("Turnuva", cup != null && cup.running() ? Cup.ROUNDS[cup.round] + " seni bekliyor" : "16 oyuncu, tek kupa", "cup", 1, this::showCup);
+        s.cup = new Skin.Item("Turnuva", cupLine(), "cup", 1, this::showCupOrTrip);
         s.small = new Skin.Item[]{new Skin.Item("Ayarlar", null, "gear", 3, this::showSettings), new Skin.Item("Kurallar", null, "book", 2, this::showRules),
                 new Skin.Item("Öğretici", null, "q", 3, this::startLesson), new Skin.Item("İstatistik", null, "bars", 0, this::showStats)};
     }
@@ -747,12 +781,22 @@ public final class MainActivity extends Activity implements GameView.Host {
             if (over && kind == Kind.DAILY) e.head = "Günün elinde " + place(r) + (place(r) == 1 ? ". oldun!" : ". oldun");
             if (over && kind == Kind.CUP && cup != null)
                 e.head = cup.won ? "Kupa senin!" : cup.out ? "Turnuva burada bitti" : (place(r) == 1 ? "Masayı kazandın: " : "İkinci oldun: ") + Cup.ROUNDS[cup.round].toLowerCase(TR) + " seni bekliyor!";
+            if (over && kind == Kind.TRIP) {
+                Trip.Stop at = Trip.STOPS[trip.at];
+                boolean last = trip.at == Trip.STOPS.length - 1;
+                e.head = (trip.fresh & 1) != 0 ? (last ? "Sefer tamam!" : at.town + " geçildi!") : trip.fresh != 0 ? at.town + ": yeni yıldız!" : trip.passed(trip.at) ? at.town + " bitti" : at.town + " bu kez olmadı";
+                StringBuilder b = new StringBuilder();
+                for (int i = 0; i < 3; i++) b.append(i == 0 ? "" : " · ").append(trip.has(trip.at, i) ? "★ " : "☆ ").append(at.goals[i].text(at));
+                e.detail = b.toString();
+                if ((trip.fresh & 1) != 0) e.mine = true; // on to the next town, whoever won
+            }
             if (!r.winningHand.isEmpty()) { e.hand = grouped(r.winningHand, game.jokers); e.jokers = game.jokers; }
             for (Records.Achievement a : fresh) e.fresh.add(a.title + " · " + a.detail);
             if (summary != null) e.more = new Skin.Item("El özeti", null, "bars", 0, this::showSummary);
             e.home = new Skin.Item("Ana menü", null, "home", 3, this::showMenu);
             e.next = over && kind == Kind.DAILY ? new Skin.Item("Günün eli", null, "play", 3, this::showDaily)
                     : over && kind == Kind.CUP ? new Skin.Item("Turnuva", null, "cup", 3, this::showCup)
+                    : over && kind == Kind.TRIP ? new Skin.Item("Sefer", null, "cup", 3, this::showTrip)
                     : over ? new Skin.Item("Yeni oyun", null, "again", 3, () -> startGame(game.mode, game.partners))
                     : new Skin.Item("Sonraki el", null, "play", 3, () -> { dropResult(true); if (gameView != null) gameView.nextHand(); });
         }
@@ -764,6 +808,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         fadeIn(result);
         if (over && !tie) {
             if (kind == Kind.CUP && cup != null && !cup.won && !cup.out) sounds.hand(true, 200); // on to the next round
+            else if (kind == Kind.TRIP && (trip.fresh & 1) != 0 && !game.humanWon()) sounds.hand(true, 200);
             else sounds.game(kind == Kind.CUP && cup != null ? cup.won : game.humanWon(), 200);
         }
     }
@@ -807,6 +852,14 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (r.gameOver && !demo && kind == Kind.NORMAL) prefs.clearSave();
         if (kind == Kind.DAILY && !counts) return; // practice
         fresh = records.record(game, r, level);
+        if (kind == Kind.TRIP) { // the road and the game are kept together, so that no hand counts twice
+            trip.hand(game, r);
+            if (!demo) prefs.trip(trip.save(), r.gameOver ? null : game.save());
+            if (r.gameOver) {
+                fresh.addAll(records.reach("trip_done", trip.done()));
+                fresh.addAll(records.reach("trip_stars", trip.stars()));
+            }
+        }
         if (!r.gameOver) return;
         if (kind == Kind.DAILY) {
             daily.add(day, game.players[0].total, place(r));
@@ -1088,7 +1141,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             } else keys.addView(press("Yeni turnuva", true, () -> { dropCup(); showCup(); }), keyLp());
             all.addView(keys);
         }
-        openPage("Turnuva", back, all);
+        openPage("Turnuva", back, all, cupOrTrip(0));
         if (cup != null && cup.won) {
             FrameLayout page = (FrameLayout) stage.getChildAt(stage.getChildCount() - 1);
             page.addView(new Fx.Confetti(this, 150), match());
@@ -1113,6 +1166,83 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (saved != null) try { g = Game.load(saved, seed); } catch (IllegalArgumentException e) { /* the table starts again */ }
         if (g == null) g = cup.game(prefs.name(), seed);
         play(g, Kind.CUP, cup.level(), seed, Cup.ROUNDS[cup.round]);
+    }
+
+    // ------------------------------------------------------------------ Sefer
+
+    /** Both live behind one key of the menu. */
+    private View cupOrTrip(int now) {
+        return segments(new String[]{"Turnuva", "Sefer"}, now, i -> { if (i != now) { if (i == 0) showCup(); else showTrip(); } });
+    }
+
+    /** Where to go on: the unfinished game, else the first town not passed yet, else the last one played. */
+    private int nextStop() {
+        if (!demo && prefs.tripSave() != null) return trip.at;
+        return trip.done() == Trip.STOPS.length ? trip.at : trip.open() - 1;
+    }
+
+    private void showTrip() {
+        leaveGame();
+        LinearLayout cols = new LinearLayout(this);
+        cols.setPadding(0, 0, 0, px(12));
+        LinearLayout left = column(cols), right = column(cols);
+        ((LinearLayout.LayoutParams) left.getLayoutParams()).weight = getResources().getConfiguration().screenWidthDp < 760 ? 1.4f : 1.72f;
+        int first = nextStop();
+        left.addView(new Fx.Road(this, trip, first, i -> { sounds.select(); showStop(right, i); }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(286)));
+        left.addView(label(trip.stars() + " / " + Trip.STOPS.length * 3 + " yıldız · " + trip.done() + " / " + Trip.STOPS.length + " durak", 14, 0xE6FFFFFF), fill());
+        showStop(right, first);
+        openPage("Sefer", new MenuArt.Backdrop(this, prefs.theme()), cols, cupOrTrip(1));
+        if (trip.at == Trip.STOPS.length - 1 && (trip.fresh & 1) != 0) {
+            ((FrameLayout) stage.getChildAt(stage.getChildCount() - 1)).addView(new Fx.Confetti(this, 150), match());
+            trip.fresh = 0;
+        }
+    }
+
+    /** The card of a town: rules, who sits there, and what the stars are for. */
+    private void showStop(LinearLayout parent, int i) {
+        parent.removeAllViews();
+        Trip.Stop s = Trip.STOPS[i];
+        LinearLayout c = section(parent, (i + 1) + ". " + s.town.toUpperCase(TR));
+        TextView about = label(s.about, 14, 0xFFFFFFFF), rules = label(s.rules(), 13, 0xFFF4C872);
+        about.setGravity(Gravity.START);
+        about.setPadding(0, px(6), 0, px(3));
+        rules.setGravity(Gravity.START);
+        c.addView(about);
+        c.addView(rules);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(getResources().getConfiguration().screenWidthDp < 760 ? 46 : 34));
+        lp.setMargins(0, px(9), 0, px(5));
+        c.addView(new Fx.Faces(this, s), lp);
+        for (int k = 0; k < 3; k++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(new Fx.Star(this, trip.has(i, k)), new LinearLayout.LayoutParams(px(19), px(19)));
+            TextView t = label(s.goals[k].text(s) + (k == 0 && !trip.passed(i) ? " (yolu açar)" : ""), 14, 0xF2FFFFFF);
+            t.setGravity(Gravity.START);
+            t.setPadding(px(9), px(2), 0, px(2));
+            row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            c.addView(row, fill());
+        }
+        LinearLayout keys = new LinearLayout(this);
+        keys.setPadding(0, px(10), 0, 0);
+        boolean going = !demo && prefs.tripSave() != null;
+        if (i >= trip.open()) keys.addView(label("Buraya gelmek için önceki durağı geç", 13, 0xB3FFFFFF), growLp());
+        else if (going && trip.at == i) keys.addView(press("Maça devam et", true, () -> playTrip(i)), growLp());
+        else keys.addView(press(trip.passed(i) ? "Yeniden oyna" : "Masaya otur", true, () -> {
+            if (going) confirm(Trip.STOPS[trip.at].town + " durağındaki yarım maç silinsin mi?", "Masaya otur", () -> { prefs.trip(trip.save(), null); playTrip(i); });
+            else playTrip(i);
+        }), growLp());
+        c.addView(keys);
+    }
+
+    private void playTrip(int i) {
+        long seed = System.nanoTime();
+        Game g = null;
+        String saved = demo ? null : prefs.tripSave();
+        if (saved != null) try { g = Game.load(saved, seed); } catch (IllegalArgumentException e) { /* the table starts again */ }
+        if (g == null) g = trip.start(i, prefs.name(), seed);
+        Trip.Stop s = Trip.STOPS[trip.at];
+        play(g, Kind.TRIP, s.level, seed, s.town);
+        gameView.goal = s.town + " · yolu açan hedef: " + s.goals[0].text(s);
     }
 
     /** The winning hand split into its sets/runs (or pairs), with null as the gap between them. */
@@ -1282,7 +1412,10 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     /** A page over the felt with a way back to the menu. */
-    private void openPage(String name, MenuArt.Backdrop back, View content) {
+    private void openPage(String name, MenuArt.Backdrop back, View content) { openPage(name, back, content, null); }
+
+    /** extra: stands at the right end of the headline. */
+    private void openPage(String name, MenuArt.Backdrop back, View content, View extra) {
         inSettings = true;
         setBackHandler(true);
         FrameLayout root = new FrameLayout(this);
@@ -1300,6 +1433,10 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (Look.slanted) t.setTextSize(31);
         t.setPadding(px(18), 0, px(8), 0);
         head.addView(t);
+        if (extra != null) {
+            head.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+            head.addView(extra, new LinearLayout.LayoutParams(px(250), ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         page.addView(head);
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
@@ -1486,6 +1623,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             + "TEK BAŞINA\n"
             + "• Günün Eli: her gün tek el 101. Taşlar ve rakipler o gün herkese aynıdır; sonucunu paylaşıp arkadaşlarınla karşılaştırabilirsin.\n"
             + "• Turnuva: 16 oyuncu, üç tur. Masanın ilk ikisi üst tura çıkar, finali kazanan kupayı alır. Rakipler her turda güçlenir.\n"
+            + "• Sefer (Turnuva sayfasında): Edirne'den Kars'a 12 durak. Her durağın kuralı, rakipleri ve üç yıldızı başka; ilk yıldızın hedefini tutturunca yol açılır. Kaçırdığın yıldızlar için durağı yeniden oynayabilirsin.\n"
             + "• Rakiplerin huyu isimlerine bağlıdır ve hiç değişmez: kimi çifte gider, kimi okeyini saklar, kimi açmak için acele etmez. Oyunda bir rakibe dokununca huyu yazar.\n"
             + "• El özeti: el bitince hangi hamlenin sana zaman kaybettirdiğini gösterir.\n\n"
             + "KISAYOLLAR\n"

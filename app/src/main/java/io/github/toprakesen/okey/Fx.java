@@ -14,6 +14,7 @@ import java.util.Random;
 
 import io.github.toprakesen.okey.game.Cup;
 import io.github.toprakesen.okey.game.Review;
+import io.github.toprakesen.okey.game.Trip;
 
 /** Small drawn views for the result card, the statistics page and the settings. */
 final class Fx {
@@ -204,6 +205,187 @@ final class Fx {
                 }
                 x0 += cw + gap;
             }
+        }
+    }
+
+    /** A five-pointed star. */
+    static void star(Canvas c, Path p, Paint paint, float x, float y, float r) {
+        p.reset();
+        for (int i = 0; i < 10; i++) {
+            double a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 == 0 ? r : r * 0.46;
+            float px = x + (float) (Math.cos(a) * d), py = y + (float) (Math.sin(a) * d);
+            if (i == 0) p.moveTo(px, py); else p.lineTo(px, py);
+        }
+        p.close();
+        c.drawPath(p, paint);
+    }
+
+    /** Sefer: the map of Türkiye with the road and its towns; a tap chooses one. */
+    static final class Road extends View {
+        private static final double[] THRACE = {26.05, 40.75, 26.35, 41.25, 26.35, 41.72, 26.65, 41.98, 27.4, 42.08, 28.0, 41.98, 28.2, 41.55, 29.1, 41.23, 29.0, 41.02, 28.2, 41.02, 27.5, 40.98, 27.2, 40.68, 26.75, 40.42, 26.2, 40.05, 26.3, 40.35, 26.75, 40.62};
+        private static final double[] ANATOLIA = {29.13, 41.2, 30.3, 41.2, 31.4, 41.33, 32.3, 41.75, 33.3, 42.02, 34.2, 41.95, 35.1, 42.08, 35.5, 41.65, 36.1, 41.68, 36.5, 41.3, 37.3, 41.12, 38.4, 40.95, 39.7, 41.02, 40.5, 41.08, 41.5, 41.52,
+                42.5, 41.5, 43.4, 41.2, 43.7, 40.3, 44.55, 39.95, 44.8, 39.65, 44.35, 38.95, 44.45, 38.1, 44.75, 37.2, 43.5, 37.25, 42.4, 37.12, 41.2, 37.08, 40.0, 36.82, 38.8, 36.7, 37.5, 36.65, 36.65, 36.82, 36.45, 36.2, 36.1, 35.85, 35.9, 36.35,
+                36.18, 36.7, 35.6, 36.58, 34.7, 36.78, 33.9, 36.2, 32.8, 36.05, 32.0, 36.52, 31.0, 36.85, 30.6, 36.85, 30.4, 36.28, 29.6, 36.18, 28.9, 36.7, 28.0, 36.68, 27.35, 37.02, 27.15, 37.75, 26.35, 38.25, 27.0, 38.45, 26.8, 39.2, 26.15, 39.5,
+                26.2, 40.0, 27.0, 40.42, 27.9, 40.38, 28.9, 40.38, 29.0, 40.65, 29.4, 40.75, 29.05, 40.95};
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path(), land = new Path();
+        private final Trip trip;
+        private final java.util.function.IntConsumer onPick;
+        int chosen;
+        private float s, x0, y0;
+
+        Road(Context c, Trip trip, int chosen, java.util.function.IntConsumer onPick) {
+            super(c);
+            this.trip = trip; this.chosen = chosen; this.onPick = onPick;
+            p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            p.setTextAlign(Paint.Align.CENTER);
+            setClickable(true);
+            setContentDescription("Sefer haritası");
+        }
+
+        private float x(double lon) { return x0 + (float) ((lon - 26) * 0.79 * s); }
+        private float y(double lat) { return y0 + (float) ((42.1 - lat) * s); }
+
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+            s = (float) Math.min(w * 0.93 / (18.8 * 0.79), h * 0.92 / 6.3);
+            x0 = (w - (float) (18.8 * 0.79) * s) / 2;
+            y0 = (h - 6.3f * s) / 2;
+            land.reset();
+            for (double[] l : new double[][]{THRACE, ANATOLIA}) {
+                for (int i = 0; i < l.length; i += 2) if (i == 0) land.moveTo(x(l[0]), y(l[1])); else land.lineTo(x(l[i]), y(l[i + 1]));
+                land.close();
+            }
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float u = s / 35f; // about one dp on a phone
+            u = Math.max(u, getResources().getDisplayMetrics().density * 0.8f);
+            android.graphics.CornerPathEffect soft = new android.graphics.CornerPathEffect(5 * u);
+            p.setPathEffect(soft);
+            p.setColor(Look.slanted ? Look.ink(0xD0) : 0x4D000000);
+            c.drawPath(land, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.4f * u);
+            p.setColor(0x80F4C872);
+            c.drawPath(land, p);
+            p.setPathEffect(null);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0x5979B8D8); // Van and Tuz
+            c.drawOval(x(42.6), y(38.95), x(43.25), y(38.42), p);
+            c.drawOval(x(33.2), y(38.98), x(33.55), y(38.5), p);
+
+            int open = trip.open(), n = Trip.STOPS.length;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            for (int i = 1; i < n; i++) { // the road bends a little to one side, then to the other
+                Trip.Stop a = Trip.STOPS[i - 1], b = Trip.STOPS[i];
+                float ax = x(a.lon), ay = y(a.lat), bx = x(b.lon), by = y(b.lat), k = i % 2 == 0 ? 0.13f : -0.13f;
+                path.reset();
+                path.moveTo(ax, ay);
+                path.quadTo((ax + bx) / 2 + (by - ay) * k, (ay + by) / 2 - (bx - ax) * k, bx, by);
+                boolean gone = i < open;
+                p.setStrokeWidth((gone ? 3.2f : 2.2f) * u);
+                p.setColor(gone ? GOLD : 0x73FFFFFF);
+                p.setPathEffect(gone ? null : new android.graphics.DashPathEffect(new float[]{4 * u, 6 * u}, 0));
+                c.drawPath(path, p);
+            }
+            p.setPathEffect(null);
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < n; i++) {
+                Trip.Stop t = Trip.STOPS[i];
+                float x = x(t.lon), y = y(t.lat), r = 10.5f * u;
+                boolean can = i < open, now = i == chosen;
+                if (now) { p.setColor(0x59F4C872); c.drawCircle(x, y, r * 1.75f, p); }
+                p.setColor(now ? 0xFFFFFFFF : can ? 0xFF3A2708 : 0xFF2A3136);
+                c.drawCircle(x, y, r * 1.18f, p);
+                p.setColor(trip.passed(i) ? GOLD : can ? 0xFFF7F1E3 : 0xFF6B777E);
+                c.drawCircle(x, y, r, p);
+                p.setColor(can ? 0xFF2A1B08 : 0xFFD5DCE0);
+                p.setTextSize(11.5f * u);
+                c.drawText(Integer.toString(i + 1), x, y + 4.1f * u, p);
+                p.setTextSize(11.5f * u);
+                // stars and name below the town, above it where the road is crowded
+                boolean up = t.town.equals("İstanbul");
+                float ny = up ? y - r * 1.5f : y + r * 2.35f;
+                p.setShadowLayer(2.5f * u, 0, 0, 0xE6000000);
+                p.setColor(now ? 0xFFFFE3A6 : can ? 0xFFFFFFFF : 0xA6FFFFFF);
+                c.drawText(t.town, x, ny, p);
+                p.clearShadowLayer();
+                if (trip.stars(i) > 0) for (int k = 0; k < 3; k++) {
+                    p.setColor(trip.has(i, k) ? 0xFFFFD257 : 0x59FFFFFF);
+                    star(c, path, p, x + (k - 1) * 9.5f * u, up ? ny - 14.5f * u : ny + 7.5f * u, 4.6f * u);
+                }
+            }
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                int best = -1;
+                double near = s * 1.1;
+                for (int i = 0; i < Trip.STOPS.length; i++) {
+                    double d = Math.hypot(e.getX() - x(Trip.STOPS[i].lon), e.getY() - y(Trip.STOPS[i].lat));
+                    if (d < near) { near = d; best = i; }
+                }
+                if (best >= 0) { chosen = best; invalidate(); onPick.accept(best); }
+            }
+            return true;
+        }
+    }
+
+    /** The three at the table with their names; with partners the one in the middle is the own. */
+    static final class Faces extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final AvatarArt art = new AvatarArt();
+        private final Trip.Stop stop;
+
+        Faces(Context c, Trip.Stop stop) {
+            super(c);
+            this.stop = stop;
+            p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth() / 3f, h = getHeight(), r = h * 0.42f;
+            if (w < h * 2.35f) { // a narrow card: the names stand below
+                p.setTextAlign(Paint.Align.CENTER);
+                for (int i = 0; i < 3; i++) {
+                    boolean own = stop.partners && i == 1;
+                    art.portrait(c, w * (i + 0.5f), h * 0.32f, h * 0.3f, stop.rivals[i], -1, own ? GOLD : 0xFF6D8C94);
+                    p.setTextSize(h * 0.29f);
+                    p.setColor(own ? GOLD : 0xFFFFFFFF);
+                    c.drawText(own ? stop.rivals[i] + " (eş)" : stop.rivals[i], w * (i + 0.5f), h * 0.95f, p);
+                }
+                return;
+            }
+            for (int i = 0; i < 3; i++) {
+                boolean own = stop.partners && i == 1;
+                art.portrait(c, w * i + r * 1.1f, h / 2, r, stop.rivals[i], -1, own ? GOLD : 0xFF6D8C94);
+                String s = stop.rivals[i];
+                float x = w * i + r * 2.45f, size = h * 0.36f;
+                p.setTextSize(size);
+                float room = w - r * 2.6f, tw = p.measureText(s);
+                if (tw > room) p.setTextSize(size * room / tw);
+                p.setColor(own ? GOLD : 0xFFFFFFFF);
+                c.drawText(s, x, h * (own ? 0.46f : 0.63f), p);
+                if (own) { p.setTextSize(size * 0.8f); c.drawText("eşin", x, h * 0.84f, p); }
+            }
+        }
+    }
+
+    /** One star, earned or not. */
+    static final class Star extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final boolean on;
+
+        Star(Context c, boolean on) { super(c); this.on = on; }
+
+        @Override protected void onDraw(Canvas c) {
+            float r = Math.min(getWidth(), getHeight()) * 0.46f;
+            p.setStyle(on ? Paint.Style.FILL : Paint.Style.STROKE);
+            p.setStrokeWidth(r * 0.14f);
+            p.setColor(on ? 0xFFFFD257 : 0x99FFFFFF);
+            star(c, path, p, getWidth() / 2f, getHeight() / 2f, r);
         }
     }
 

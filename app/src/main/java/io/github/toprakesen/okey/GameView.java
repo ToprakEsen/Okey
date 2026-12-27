@@ -56,6 +56,8 @@ final class GameView extends View implements Game.Listener {
     String tag;
     /** The first lesson: says what to do next and lets nothing else happen. */
     private Lesson lesson;
+    /** Said once when the first hand is dealt: what this game is about. */
+    String goal;
     private final Prefs prefs;
     private final Sounds sounds;
     private final TileArt art;
@@ -1453,6 +1455,8 @@ final class GameView extends View implements Game.Listener {
             Tile t = g.players[0].rack[i];
             if (t != null && g.jokers.isWild(t)) burst(slots[i].centerX(), slots[i].centerY(), dealUntil - shuffleStart);
         }
+        if (g.handNo == 1 && !autoplay && goal != null)
+            handler.postDelayed(() -> showBanner(goal, 0xFF2E7D6A, 4200), dealUntil - shuffleStart + 200);
         if (g.handNo == 1 && !autoplay && lesson == null)
             for (int p = 1; p < 4; p++) {
                 final int seat = p;

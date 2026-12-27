@@ -101,6 +101,11 @@ final class Prefs {
     String cupSave() { return sp.getString("cupSave", null); }
     void cupSave(String v) { sp.edit().putString("cupSave", v).apply(); }
 
+    /** Sefer (Trip.save) and its game left unfinished. */
+    String trip() { return sp.getString("trip", null); }
+    String tripSave() { return sp.getString("tripSave", null); }
+    void trip(String road, String game) { sp.edit().putString("trip", road).putString("tripSave", game).apply(); }
+
     /** The first lesson was offered. */
     boolean lessonOffered() { return sp.getBoolean("lessonOffered", false); }
     void lessonOffered(boolean v) { sp.edit().putBoolean("lessonOffered", v).apply(); }
