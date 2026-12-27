@@ -10,7 +10,7 @@ import android.graphics.Typeface;
 
 /** Little ivory tiles with an icon or a number on them, drawn as shapes so that they stay sharp while they move. */
 final class Marks {
-    static final int PLAY = 1, BARS = 2, BOOK = 3, AGAIN = 4, HOME = 5, CUP = 6, GEAR = 7;
+    static final int PLAY = 1, BARS = 2, BOOK = 3, AGAIN = 4, HOME = 5, CUP = 6, GEAR = 7, PERSON = 8, BRUSH = 9, NOTE = 10;
 
     final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Path path = new Path();
@@ -111,6 +111,19 @@ final class Marks {
                     path.moveTo(12 + dx * 6.8f, 12 + dy * 6.8f);
                     path.lineTo(12 + dx * 9.4f, 12 + dy * 9.4f);
                 }
+                break;
+            case PERSON:
+                path.addCircle(12, 8, 4, Path.Direction.CW);
+                path.moveTo(4.5f, 19.5f); path.cubicTo(5, 12.5f, 19, 12.5f, 19.5f, 19.5f);
+                break;
+            case BRUSH:
+                path.moveTo(19.5f, 4.5f); path.lineTo(11, 13); path.moveTo(10.5f, 13); path.cubicTo(7, 12, 6, 15, 6, 16.5f);
+                path.cubicTo(6, 18, 5, 19, 4, 19.5f); path.cubicTo(8, 21, 12, 18.5f, 11, 13.5f);
+                break;
+            case NOTE:
+                path.addCircle(7.2f, 17, 2.6f, Path.Direction.CW);
+                path.addCircle(16.8f, 15, 2.6f, Path.Direction.CW);
+                path.moveTo(9.8f, 17); path.lineTo(9.8f, 6.5f); path.lineTo(19.4f, 4.5f); path.lineTo(19.4f, 15);
                 break;
             default: // a cup
                 path.moveTo(7, 4); path.lineTo(17, 4); path.lineTo(17, 9); path.cubicTo(17, 16, 7, 16, 7, 9); path.close();

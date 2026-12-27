@@ -100,6 +100,9 @@ public final class MainActivity extends Activity implements GameView.Host {
     private Slant pause;
     private KarmaMenu karmaMenu;
     private KeceMenu keceMenu;
+    private KeceSettings keceSettings;
+    /** The page on which Keçe's settings open. */
+    private int settingsTab;
 
     private boolean updating, checkedThisRun, autoInstallTried;
     private File downloadedUpdate;
@@ -327,6 +330,8 @@ public final class MainActivity extends Activity implements GameView.Host {
         inSettings = false;
         setBackHandler(false);
         keceMenu = null;
+        keceSettings = null;
+        settingsTab = 0;
         karmaMenu = null;
         if (Look.karma) { showKarmaMenu(); return; }
 
@@ -499,7 +504,8 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     private void goBack() {
-        if (inSettings) showMenu();
+        if (keceSettings != null) { sounds.click(); keceSettings.close(); }
+        else if (inSettings) showMenu();
         else onMenu();
     }
 
@@ -1222,8 +1228,64 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     // ------------------------------------------------------------------ settings, rules, stats
 
+    /** Keçe's settings: a slanted panel over the player's own table. */
+    private void showKeceSettings() {
+        KeceSettings s = new KeceSettings(this, sounds, prefs.theme(), prefs.rack(), prefs.name(), prefs.avatar(), prefs.bigTiles(), prefs.okeyDown(), this::showMenu);
+
+        KeceSettings.Page you = s.page("Oyuncu", Marks.PERSON, null, Look.RED);
+        you.name(n -> { prefs.name(n); s.name(prefs.name()); });
+        you.faces(prefs::avatar);
+        you.levels("Rakiplerin seviyesi", new String[]{"Kolay", "Orta", "Zor"}, prefs.level(), prefs::level);
+
+        KeceSettings.Page play = s.page("Oyun", 0, "101", 0xFF1C5DB3);
+        play.levels("101 kaç el sürsün", new String[]{"1", "3", "5", "7", "9"}, indexOf(HANDS, prefs.hands101()), i -> prefs.hands101(HANDS[i]));
+        play.levels("Klasik başlangıç puanı", new String[]{"10", "20", "30"}, indexOf(POINTS, prefs.startPoints()), i -> prefs.startPoints(POINTS[i]));
+        play.levels("Hamle süresi", new String[]{"Sınırsız", "15 sn", "30 sn", "60 sn"}, indexOf(SECONDS, prefs.turnSeconds()), i -> prefs.turnSeconds(SECONDS[i]));
+        play.toggle("Katlamalı 101", "Her açış bir öncekini geçmeli", prefs.doubling(), prefs::doubling);
+        play.toggle("Okeyi kaptırana ceza", "Koyduğun okeyi rakip alırsa 101 yazar\nYeni oyunda geçerli", prefs.okeyPenalty(), prefs::okeyPenalty);
+
+        KeceSettings.Page look = s.page("Görünüm", Marks.BRUSH, null, 0xFFD98200);
+        Runnable tiles = () -> s.tiles(prefs.tiles(), prefs.bigTiles(), prefs.okeyDown());
+        look.levels("Arayüz", Look.NAMES, 0, i -> {
+            if (i == 0) return;
+            prefs.look(1);
+            Look.karma = true;
+            showSettings();
+        });
+        look.levels("Masa rengi", Themes.NAMES, prefs.theme(), i -> { prefs.theme(i); s.theme(i); });
+        look.levels("Istaka", Themes.RACKS, prefs.rack(), i -> { prefs.rack(i); s.rack(i); });
+        look.levels("Taşlar", Themes.TILES, prefs.tiles(), i -> { prefs.tiles(i); TileArt.style = i; tiles.run(); });
+        look.toggle("Büyük rakamlar", "Uzaktan daha kolay okunur", prefs.bigTiles(), on -> { prefs.bigTiles(on); tiles.run(); });
+        look.toggle("Okeyi ters tut", "Istakandaki okey yüzü kapalı durur", prefs.okeyDown(), on -> { prefs.okeyDown(on); tiles.run(); });
+
+        KeceSettings.Page more = s.page("Ses", Marks.NOTE, null, 0xFF1F7A45);
+        List<KeceSettings.Levels> loud = new ArrayList<>();
+        Runnable faint = () -> { for (KeceSettings.Levels l : loud) l.faint(!prefs.sound()); };
+        more.toggle("Ses", null, prefs.sound(), on -> { soundOn(on); faint.run(); });
+        loud.add(more.levels("Kahvehane uğultusu", LOUDNESS, prefs.murmur(), i -> { prefs.murmur(i); ambient(); }));
+        loud.add(more.levels("Müzik", LOUDNESS, prefs.music(), i -> { prefs.music(i); ambient(); }));
+        loud.add(more.levels("Oyunu kazanınca", Sounds.TUNES, prefs.winTune(), i -> {
+            prefs.winTune(i);
+            sounds.tune = i;
+            sounds.game(true, 0);
+        }));
+        more.pair("Titreşim", prefs.haptics(), prefs::haptics, "Rakipler konuşsun", prefs.chatter(), prefs::chatter);
+        more.toggle("Otomatik güncelleme", "Yeni sürümü kendisi indirir ve kurar", prefs.autoUpdate(), prefs::autoUpdate);
+        faint.run();
+
+        s.start(settingsTab);
+        inSettings = true;
+        setBackHandler(true);
+        go(s);
+        keceSettings = s;
+    }
+
+    private static final int[] HANDS = {1, 3, 5, 7, 9}, POINTS = {10, 20, 30}, SECONDS = {0, 15, 30, 60};
+
     /** A page of its own; every change is kept at once. */
     private void showSettings() {
+        keceSettings = null;
+        if (!Look.karma) { showKeceSettings(); return; }
         MenuArt.Backdrop back = new MenuArt.Backdrop(this, prefs.theme());
 
         LinearLayout cols = new LinearLayout(this);
@@ -1267,13 +1329,12 @@ public final class MainActivity extends Activity implements GameView.Host {
         you.addView(segments(new String[]{"Kolay", "Orta", "Zor"}, prefs.level(), prefs::level));
 
         LinearLayout play = section(a, "OYUN");
-        int[] hands = {1, 3, 5, 7, 9}, pts = {10, 20, 30}, secs = {0, 15, 30, 60};
         play.addView(caption("101 kaç el sürsün"));
-        play.addView(segments(new String[]{"1", "3", "5", "7", "9"}, indexOf(hands, prefs.hands101()), i -> prefs.hands101(hands[i])));
+        play.addView(segments(new String[]{"1", "3", "5", "7", "9"}, indexOf(HANDS, prefs.hands101()), i -> prefs.hands101(HANDS[i])));
         play.addView(caption("Klasikte başlangıç puanı"));
-        play.addView(segments(new String[]{"10", "20", "30"}, indexOf(pts, prefs.startPoints()), i -> prefs.startPoints(pts[i])));
+        play.addView(segments(new String[]{"10", "20", "30"}, indexOf(POINTS, prefs.startPoints()), i -> prefs.startPoints(POINTS[i])));
         play.addView(caption("Hamle süresi"));
-        play.addView(segments(new String[]{"Sınırsız", "15 sn", "30 sn", "60 sn"}, indexOf(secs, prefs.turnSeconds()), i -> prefs.turnSeconds(secs[i])));
+        play.addView(segments(new String[]{"Sınırsız", "15 sn", "30 sn", "60 sn"}, indexOf(SECONDS, prefs.turnSeconds()), i -> prefs.turnSeconds(SECONDS[i])));
         play.addView(toggle("Katlamalı 101", "Her açış bir öncekini geçmeli", prefs.doubling(), prefs::doubling));
         play.addView(toggle("Okeyi kaptırana 101 ceza", "Yere koyduğu okeyi rakibi alan oyuncu yer · yeni oyunda geçerli", prefs.okeyPenalty(), prefs::okeyPenalty));
 
@@ -1286,6 +1347,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             if (Look.karma == (i == 1)) return;
             prefs.look(i);
             Look.karma = i == 1;
+            settingsTab = 2;
             showSettings();
         }));
         look.addView(preview, plp);

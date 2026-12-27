@@ -119,6 +119,7 @@
 | 🏆 **Başarımlar** | İlk zaferden 50 galibiyete, okeyle ve elden bitişe 15 madalya, ilerleme çubuklarıyla |
 | 🎭 **İki arayüz** | Ayarlardan seçilir. **Keçe**: sakin, yuvarlak hatlı. **Karma**: eğik şeritler, iri dar yazılar, altın ve kırmızı kenarlar; menüden masaya her ekran buna göre çizilir |
 | 💡 **Canlı ana menü** | Keçe'de açılışta lamba yanar, taşlar ıstakaya dağıtılıp OKEY yazar; arada 7-8-9-okey serisine döner, çayın dumanı tüter. Seçilen oyunun kartı büyüyüp masaya dönüşür. Telefonun animasyonları kapalıysa menü durağandır |
+| ⚙️ **Ayarlar** | Keçe'de soldan eğik panel iner, seçenekler dört taş sekmede: Oyuncu, Oyun, Görünüm, Ses. Sağdaki masa seçtiğin rengi, ıstakayı, taşları ve avatarı anında gösterir |
 | ⏸️ **Duraklatma ekranı** | Soldan eğik kenarlı keçe panel iner, sağda masa bulanıklaşır. Botlar ve süre gerçekten durur; ses, uğultu ve müzik buradan da ayarlanır |
 | 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur. Menü, uyarı, kazanma ve kaybetme sesleri kahvehane fasılı; kazanma ezgisi ayarlardan seçilir (Roman havası, oyun havası, karışık). Arkada kahvehane uğultusu ve sakin bir fasıl müziği; ikisinin sesi ayrı ayarlanır. Ses ve titreşim ayrı ayrı kapatılabilir |
 | 🔄 **Otomatik güncelleme** | Yeni sürümü kendisi indirir, doğrular ve kurar |
@@ -132,6 +133,7 @@
   <img src="docs/karma-masa.png" width="49%" alt="Karma arayüzü: masa">
 </p>
 <p align="center">
+  <img src="docs/ayarlar-kece.png" width="49%" alt="Keçe ayarlar ekranı">
   <img src="docs/durdurma-kece.png" width="49%" alt="Keçe duraklatma ekranı">
   <img src="docs/durdurma-karma.png" width="49%" alt="Karma duraklatma ekranı">
 </p>
@@ -189,6 +191,7 @@ app/src/main/java/io/github/toprakesen/okey/
 ├── GameView.java    Masa: çizim, animasyon, sürükle-bırak
 ├── TileArt.java     Taş çizimi
 ├── MenuArt.java     Menü ve ayarlar çizimleri
+├── KeceSettings.java  Keçe'nin eğik panelli ayarları
 ├── KeceMenu.java    Keçe'nin hareketli ana menüsü
 ├── Look.java        İki arayüz (Keçe, Karma) ve ortak çizimleri
 ├── Slant.java       Eğik kenarlı ekran: KecePause ve KarmaMenu bunun üstüne kurulu

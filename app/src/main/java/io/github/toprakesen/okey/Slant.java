@@ -401,7 +401,7 @@ abstract class Slant extends View {
     private static Bitmap felt;
 
     /** Short fibres of the cloth, light and dark. */
-    private static synchronized Bitmap grain() {
+    static synchronized Bitmap grain() {
         if (felt != null) return felt;
         int n = 256;
         Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);

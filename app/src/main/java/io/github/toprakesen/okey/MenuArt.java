@@ -75,6 +75,40 @@ final class MenuArt {
         }
     }
 
+    /** A brass lamp on a cord. */
+    static final class Lamp {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+        private final Shader brass = new LinearGradient(0, -6, 0, 26, new int[]{0xFFD79A3C, 0xFF8A5519, 0xFF5E360C}, null, Shader.TileMode.CLAMP);
+
+        /** Hangs from x0, y0 at x, y, turned by a (radians); on: its brightness. */
+        void draw(Canvas c, float x0, float y0, float x, float y, float a, float on) {
+            p.setShader(null);
+            p.setColor(0xFF17110C);
+            p.setStrokeWidth(3);
+            c.drawLine(x0, y0, x, y, p);
+            c.save();
+            c.translate(x, y);
+            c.rotate((float) -Math.toDegrees(a));
+            p.setColor(TileArt.withAlpha(0xFFFFE2A0, 0.25f + 0.75f * on));
+            c.drawOval(-14, 16, 14, 34, p);
+            path.reset();
+            path.moveTo(-9, -6);
+            path.lineTo(9, -6);
+            path.quadTo(18, 8, 44, 25);
+            path.lineTo(-44, 25);
+            path.quadTo(-18, 8, -9, -6);
+            path.close();
+            p.setColor(0xFF000000);
+            p.setShader(brass);
+            c.drawPath(path, p);
+            p.setShader(null);
+            p.setColor(TileArt.withAlpha(0xFFFFE2A0, 0.8f * on));
+            c.drawRect(-43, 24, 43, 26, p);
+            c.restore();
+        }
+    }
+
     /** Settings: how the table and the tiles will look. */
     static final class Preview extends View {
         final TileArt art = new TileArt();

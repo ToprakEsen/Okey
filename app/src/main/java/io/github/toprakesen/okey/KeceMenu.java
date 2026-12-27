@@ -81,6 +81,7 @@ final class KeceMenu extends ViewGroup {
     private final TileArt art = new TileArt();
     private final AvatarArt avatars = new AvatarArt();
     private final Marks marks = new Marks();
+    private final MenuArt.Lamp lamp = new MenuArt.Lamp();
     private final Paint fill = marks.fill, line = marks.line, text = marks.text, copy = new Paint();
     private final Path path = new Path(), ring = new Path(), part = new Path(), glass = new Path();
     private final RectF r = new RectF();
@@ -94,7 +95,6 @@ final class KeceMenu extends ViewGroup {
     private final Shader gleamShade = new LinearGradient(-30, 0, 30, 0, new int[]{0x00FFFFFF, 0xBFFFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
     private final Shader sheenShade = new LinearGradient(-45, 0, 45, 0, new int[]{0x00FFF0CD, 0x38FFF0CD, 0x00FFF0CD}, null, Shader.TileMode.CLAMP);
     private final Shader teaShade = down(-46, 2, 0xFFC8481A, 0xFF8E2408, 0xFF6A1704);
-    private final Shader lampShade = down(-6, 26, 0xFFD79A3C, 0xFF8A5519, 0xFF5E360C);
     private final Shader dimShade = new RadialGradient(0, 0, 830, new int[]{0x00030A09, 0x0A030A09, 0x66030A09}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
     private final Shader warmShade = new RadialGradient(0, 0, 470, new int[]{0x80FFC46E, 0x2BF0A046, 0x00F0963C}, new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP);
 
@@ -650,27 +650,7 @@ final class KeceMenu extends ViewGroup {
             fill.setColor(TileArt.withAlpha(0xFFFFDCA0, lampOn * 0.36f * (0.5f + 0.5f * sin(t * 1.2f + i * 2))));
             c.drawCircle(x, y, 1 + i % 3 * 0.6f, fill);
         }
-        line.setColor(0xFF17110C);
-        line.setStrokeWidth(3);
-        c.drawLine(455, -62 - oy, lampX, lampY, line);
-        c.save();
-        c.translate(lampX, lampY);
-        c.rotate((float) -Math.toDegrees(lampA));
-        oval(c, 0, 25, 14, 9, TileArt.withAlpha(0xFFFFE2A0, 0.25f + 0.75f * lampOn));
-        path.reset();
-        path.moveTo(-9, -6);
-        path.lineTo(9, -6);
-        path.quadTo(18, 8, 44, 25);
-        path.lineTo(-44, 25);
-        path.quadTo(-18, 8, -9, -6);
-        path.close();
-        fill.setColor(0xFF000000);
-        fill.setShader(lampShade);
-        c.drawPath(path, fill);
-        fill.setShader(null);
-        fill.setColor(TileArt.withAlpha(0xFFFFE2A0, 0.8f * lampOn));
-        c.drawRect(-43, 24, 43, 26, fill);
-        c.restore();
+        lamp.draw(c, 455, -62 - oy, lampX, lampY, lampA, lampOn);
     }
 
     /** The chosen card grows until it covers everything. */
