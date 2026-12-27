@@ -66,6 +66,24 @@ public final class Review {
     /** The taken discard was put back: that turn starts again. */
     void undo() { if (!steps.isEmpty()) steps.remove(steps.size() - 1); }
 
+    /** As it is now; what happens later does not change the copy. */
+    Review copy() {
+        Review r = new Review();
+        for (Step s : steps) {
+            Step c = new Step();
+            c.round = s.round; c.value = s.value; c.bar = s.bar; c.opened = s.opened; c.openedHere = s.openedHere;
+            c.hand = s.hand; c.offered = s.offered; c.drawn = s.drawn; c.discard = s.discard; c.pairsBar = s.pairsBar;
+            r.steps.add(c);
+        }
+        r.jokers = jokers;
+        r.classic = classic; r.won = won; r.opened = opened; r.pairsOpened = pairsOpened;
+        r.openValue = openValue; r.okeyPenalties = okeyPenalties; r.fitPenalties = fitPenalties; r.lostOkeys = lostOkeys;
+        r.fitTile = fitTile;
+        r.left = new ArrayList<>(left);
+        r.couldAdd = new ArrayList<>(couldAdd);
+        return r;
+    }
+
     void opened(int value, boolean pairs) {
         opened = true;
         pairsOpened = pairs;

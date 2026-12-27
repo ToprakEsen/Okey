@@ -1169,6 +1169,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         play.levels("101 kaç el sürsün", new String[]{"1", "3", "5", "7", "9"}, indexOf(HANDS, prefs.hands101()), i -> prefs.hands101(HANDS[i]));
         play.levels("Klasik başlangıç puanı", new String[]{"10", "20", "30"}, indexOf(POINTS, prefs.startPoints()), i -> prefs.startPoints(POINTS[i]));
         play.levels("Hamle süresi", new String[]{"Sınırsız", "15 sn", "30 sn", "60 sn"}, indexOf(SECONDS, prefs.turnSeconds()), i -> prefs.turnSeconds(SECONDS[i]));
+        play.levels("Oyun hızı", SPEEDS, prefs.speed(), prefs::speed);
         play.toggle("Katlamalı 101", "Her açış bir öncekini geçmeli", prefs.doubling(), prefs::doubling);
         play.toggle("Okeyi kaptırana ceza", "Koyduğun okeyi rakip alırsa 101 yazar\nYeni oyunda geçerli", prefs.okeyPenalty(), prefs::okeyPenalty);
 
@@ -1213,6 +1214,8 @@ public final class MainActivity extends Activity implements GameView.Host {
         showSettings();
     }
 
+    private static final String[] SPEEDS = {"Yavaş", "Normal", "Hızlı"};
+
     /** A page of its own; every change is kept at once. */
     private void showSettings() {
         keceSettings = null;
@@ -1227,6 +1230,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         play.rows.add(levelRow("101 kaç el sürsün", new String[]{"1", "3", "5", "7", "9"}, () -> indexOf(HANDS, prefs.hands101()), i -> prefs.hands101(HANDS[i])));
         play.rows.add(levelRow("Klasik başlangıç puanı", new String[]{"10", "20", "30"}, () -> indexOf(POINTS, prefs.startPoints()), i -> prefs.startPoints(POINTS[i])));
         play.rows.add(levelRow("Hamle süresi", new String[]{"Sınırsız", "15 sn", "30 sn", "60 sn"}, () -> indexOf(SECONDS, prefs.turnSeconds()), i -> prefs.turnSeconds(SECONDS[i])));
+        play.rows.add(levelRow("Oyun hızı", SPEEDS, prefs::speed, prefs::speed));
         play.rows.add(toggleRow("Katlamalı 101", "Her açış bir öncekini geçmeli", prefs::doubling, prefs::doubling));
         play.rows.add(toggleRow("Okeyi kaptırana ceza", "Rakip okeyini alırsa 101 yazar", prefs::okeyPenalty, prefs::okeyPenalty));
 
@@ -1490,6 +1494,9 @@ public final class MainActivity extends Activity implements GameView.Host {
             + "• Yeşil çerçeveli, oklu taşlar işlektir: yerdeki bir pere eklenebilir. Altın çerçeveli taşla yerdeki okey alınır.\n"
             + "• Bir taşa iki kez dokunmak onu atar. Desteye ya da soldaki taşa dokunmak çeker.\n"
             + "• Ayarlardan hamle süresi seçersen, süre dolunca taş senin yerine çekilip atılır (yalnız masa ekrandayken sayar).\n"
+            + "• Geri Al son hamleni geri alır: açtığın, işlediğin ya da attığın taş yerine döner. Attığın taşı sıradaki oyuncu taş çekene kadar alabilirsin. Desteden çektiğin taş geri konmaz.\n"
+            + "• Göstergeye ya da okeye dokununca çıkan taşların tablosu açılır: her taştan kaç tane göründüğünü ve kaçının sende olduğunu gösterir.\n"
+            + "• Rakiplerin hızı ayarlardaki Oyun hızı ile değişir: yavaş, normal, hızlı.\n"
             + "• İpucu ne yapman gerektiğini söyler; atılacak taşı da seçer.\n"
             + "• Oyundan çıkınca oyun kaydedilir; menüde Devam Et ile kaldığın yerden sürer.";
 

@@ -147,12 +147,94 @@ public final class Game {
         return pile.isEmpty() ? null : pile.get(pile.size() - 1);
     }
 
+    // ------------------------------------------------------------------ taking a move back
+
+    /** Everything a move of the human can change. */
+    private final class Mark {
+        final Tile[][] rack = new Tile[4][];
+        final int[][] num = new int[4][];
+        final boolean[][] flag = new boolean[4][];
+        final List<List<Tile>> piles = new ArrayList<>();
+        final List<Meld> melds = new ArrayList<>();
+        final java.util.TreeMap<Integer, Integer> by = new java.util.TreeMap<>(okeyBy);
+        final Tile must = mustUse;
+        final int turn = Game.this.turn, count = turnCount;
+        final Phase phase = Game.this.phase;
+        final Review review = Game.this.review.copy();
+
+        Mark() {
+            for (int i = 0; i < 4; i++) {
+                Player p = players[i];
+                rack[i] = p.rack.clone();
+                num[i] = new int[]{p.openTurn, p.openPoints, p.openPairs, p.handPenalty};
+                flag[i] = new boolean[]{p.opened, p.pairsOpened, p.acted};
+                piles.add(new ArrayList<>(discards[i]));
+            }
+            for (Meld m : table) melds.add(m.copy(jokers));
+        }
+
+        void back() {
+            for (int i = 0; i < 4; i++) {
+                Player p = players[i];
+                System.arraycopy(rack[i], 0, p.rack, 0, Player.SLOTS);
+                p.openTurn = num[i][0]; p.openPoints = num[i][1]; p.openPairs = num[i][2]; p.handPenalty = num[i][3];
+                p.opened = flag[i][0]; p.pairsOpened = flag[i][1]; p.acted = flag[i][2];
+                discards[i].clear();
+                discards[i].addAll(piles.get(i));
+            }
+            table.clear();
+            table.addAll(melds);
+            okeyBy.clear();
+            okeyBy.putAll(by);
+            mustUse = must;
+            Game.this.turn = turn;
+            turnCount = count;
+            Game.this.phase = phase;
+            Game.this.review = review;
+        }
+    }
+
+    /** The human's moves that can still be taken back, last one last. */
+    private final java.util.ArrayDeque<Mark> marks = new java.util.ArrayDeque<>();
+    /** Several moves that are one for the human. */
+    private boolean oneMove;
+
+    private Mark mark(int p) { return p == 0 && !oneMove ? new Mark() : null; }
+
+    private void done(Mark m) { if (m != null) marks.addLast(m); }
+
+    /**
+     * How many moves the human can take back. A tile drawn from the pile has been seen, so nothing before it can
+     * be; a discard can be until the next player draws.
+     */
+    public int undoable() { return phase == Phase.DRAW || phase == Phase.PLAY ? marks.size() : 0; }
+
+    /** Takes the human's last move back; false when there is none. */
+    public boolean undo() {
+        if (undoable() == 0) return false;
+        marks.removeLast().back();
+        return true;
+    }
+
+    /** Which tiles have come out, by colour * 13 + number - 1, the false okeys last: {out (discarded, laid, the indicator), in the human's hand}. */
+    public int[][] seen() {
+        int[][] n = new int[2][53];
+        if (indicator != null) n[0][face(indicator)]++;
+        for (List<Tile> pile : discards) for (Tile t : pile) n[0][face(t)]++;
+        for (Meld m : table) for (Tile t : m.tiles) n[0][face(t)]++;
+        for (Tile t : players[0].hand()) n[1][face(t)]++;
+        return n;
+    }
+
+    private static int face(Tile t) { return t.fake ? 52 : t.color * 13 + t.num - 1; }
+
     // ------------------------------------------------------------------ hand flow
 
     public void startHand() {
         handNo++;
         table.clear();
         okeyBy.clear();
+        marks.clear();
         mustUse = null;
         Arrays.fill(showDelta, 0);
         for (ArrayList<Tile> d : discards) d.clear();
@@ -211,6 +293,7 @@ public final class Game {
         if (e != null) return e;
         if (stock.isEmpty()) return "Yerde taş kalmadı.";
         Tile t = stock.remove(stock.size() - 1);
+        marks.clear();
         players[p].add(t, slot);
         players[p].acted = true;
         phase = Phase.PLAY;
@@ -228,6 +311,8 @@ public final class Game {
             e = discardUseError(p, t);
             if (e != null) return e;
         }
+        marks.clear();
+        done(mark(p));
         ArrayList<Tile> pile = discards[prev(p)];
         pile.remove(pile.size() - 1);
         players[p].add(t, slot);
@@ -244,6 +329,7 @@ public final class Game {
         if (classic() || mustUse == null || turn != p || phase != Phase.PLAY) return "Geri bırakılacak taş yok.";
         Tile t = mustUse;
         if (!players[p].has(t)) return "Taş artık elinde değil.";
+        marks.clear();
         players[p].remove(t);
         discards[prev(p)].add(t);
         mustUse = null;
@@ -340,6 +426,7 @@ public final class Game {
         Player pl = players[p];
         if (!pl.has(t)) return "Bu taş elinde değil.";
         if (mustUse != null) return "Aldığın taşı önce yere koymalısın (ya da geri bırak).";
+        done(mark(p));
         if (p == 0) review.discarded(t);
 
         if (classic()) {
@@ -468,6 +555,7 @@ public final class Game {
         }
         int need = pointsBar(p);
         if (total < need) return "Açmak için en az " + need + " gerekli (şu an " + total + ").";
+        done(mark(p));
         place(p, groups, ms);
         pl.opened = true;
         pl.openTurn = turnCount;
@@ -490,6 +578,7 @@ public final class Game {
             if (m == null || m.kind != Meld.PAIR) return "Geçersiz çift: " + g;
             ms.add(m);
         }
+        done(mark(p));
         place(p, groups, ms);
         pl.opened = pl.pairsOpened = true;
         pl.openTurn = turnCount;
@@ -513,9 +602,25 @@ public final class Game {
         if (pl.pairsOpened && m.kind != Meld.PAIR) return "Çiftten açtığın için yalnız çift koyabilirsin (perlere işleyebilirsin).";
         List<Meld> ms = new ArrayList<>();
         ms.add(m);
+        done(mark(p));
         place(p, one, ms);
         emit(EvType.MELD, p, null, null);
         return null;
+    }
+
+    /** Lays several melds as one move; the last thing that went wrong, or null. */
+    public String layMelds(int p, List<List<Tile>> groups) {
+        Mark m = mark(p);
+        String err = null;
+        boolean laid = false;
+        oneMove = true;
+        for (List<Tile> g : groups) {
+            String e = layMeld(p, g);
+            if (e != null) err = e; else laid = true;
+        }
+        oneMove = false;
+        if (laid) done(m);
+        return err;
     }
 
     /** Adds the tile to a meld; if an okey stands there for this very tile, the player gets the okey instead. */
@@ -530,6 +635,7 @@ public final class Game {
         Meld m = table.get(meldIndex);
         int pos = m.okeyFor(t, jokers);
         if (pos >= 0) {
+            done(mark(p));
             int slot = pl.slotOf(t);
             Tile okey = m.takeOkey(t, jokers);
             pl.remove(t);
@@ -549,6 +655,7 @@ public final class Game {
         }
         if (m.canAdd(t, jokers) == 0) return "Bu taş bu pere işlenemez.";
         if (pl.count() <= 1) return "Son taşını atarak bitirmelisin.";
+        done(mark(p));
         m.add(t, jokers);
         if (jokers.isWild(t)) okeyBy.put(t.id, p);
         pl.remove(t);
@@ -574,6 +681,8 @@ public final class Game {
     public int quickAdd(int p) {
         if (classic() || checkTurn(p, Phase.PLAY) != null || !players[p].opened) return -1;
         int added = 0;
+        Mark before = mark(p);
+        oneMove = true;
         boolean progress = true;
         while (progress) {
             progress = false;
@@ -591,6 +700,8 @@ public final class Game {
                 }
             }
         }
+        oneMove = false;
+        if (added > 0) done(before);
         return added;
     }
 

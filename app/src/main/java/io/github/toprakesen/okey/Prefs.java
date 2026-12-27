@@ -74,6 +74,10 @@ final class Prefs {
     int turnSeconds() { return sp.getInt("turnSeconds", 0); }
     void turnSeconds(int v) { sp.edit().putInt("turnSeconds", v).apply(); }
 
+    /** How fast the rivals play and the tiles are dealt: 0 slow, 1 normal, 2 fast. */
+    int speed() { return sp.getInt("speed", 1); }
+    void speed(int v) { sp.edit().putInt("speed", v).apply(); }
+
     /** Speech bubbles of the computer players. */
     boolean chatter() { return sp.getBoolean("chatter", true); }
     void chatter(boolean v) { sp.edit().putBoolean("chatter", v).apply(); }

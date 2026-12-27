@@ -178,6 +178,8 @@ public final class Meld {
         return m;
     }
 
+    Meld copy(Jokers j) { return restore(kind, owner, color, start, end, num, tiles, j); }
+
     /** Adds the tile (canAdd must be non-zero). */
     public void add(Tile t, Jokers j) {
         int side = canAdd(t, j);
