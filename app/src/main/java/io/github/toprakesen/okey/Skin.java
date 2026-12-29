@@ -196,7 +196,8 @@ abstract class Skin extends Ink {
         final String[] delta = new String[4], total = new String[4];
         /** Partners: both teams' totals. */
         String teams;
-        Item next, home, more;
+        /** share: a small round key of its own. */
+        Item next, home, more, share;
         final List<String> fresh = new ArrayList<>();
         List<Tile> hand;
         Jokers jokers;
@@ -235,6 +236,18 @@ abstract class Skin extends Ink {
     int best() { return res.table ? res.order[0] : res.winner; }
     /** The large number beside best(): what the hand brought; its points where a winner gets nothing for it. */
     String prize() { return res.table || res.unit.equals("puan") ? res.total[best()] : res.delta[best()]; }
+    /** For the picture that is sent to friends: the keys are left out. */
+    boolean bare;
+    /** Sends the picture of this screen; (x, y): its middle. */
+    void shareKey(double x, double y) {
+        if (res.share == null || bare) return;
+        boolean hit = key(res.share.name, x - 27, y - 27, 54, 54, res.share.act);
+        dot(x, y + 2, 21, black(.35));
+        dot(x, y, 21, hit ? 0xFF55606A : 0xF0262C33);
+        circ(x, y, 20); stroke(white(.55), 1.6);
+        ico("share", x - 1, y, 23, WHITE, 2);
+    }
+
     boolean strip() { return res.hand != null && !res.hand.isEmpty(); }
 
     // ------------------------------------------------------------------ keys and movement of the screens

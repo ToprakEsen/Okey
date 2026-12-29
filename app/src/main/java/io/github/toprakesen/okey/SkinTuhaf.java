@@ -809,8 +809,9 @@ final class SkinTuhaf extends Skin {
         }
         if (strip()) part(en(6, t), 0, 20, () -> strip(490, 1170, 414, 35));
         boolean one = res.home == null, three = res.more != null;
-        part(en(6, t), -220, 0, () -> arrow(16, 432, one ? 620 : 470, 94, res.next.name, res.mine ? "devam edecek…" : null, res.next.act));
-        if (!one) part(en(7, t), 140, 0, () -> {
+        shareKey(1160, 38);
+        if (!bare) part(en(6, t), -220, 0, () -> arrow(16, 432, one ? 620 : 470, 94, res.next.name, res.mine ? "devam edecek…" : null, res.next.act));
+        if (!one && !bare) part(en(7, t), 140, 0, () -> {
             slabKey(516, 454, three ? 318 : 650, 58, res.home, SLABS[3], 23);
             if (three) slabKey(850, 454, 318, 58, res.more, SLABS[1], 23);
         });

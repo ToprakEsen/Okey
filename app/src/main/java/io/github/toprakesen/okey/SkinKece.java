@@ -302,7 +302,8 @@ final class SkinKece extends Skin {
                 txt(res.total[s], 540, y + 38, 24, best ? SUN : WHITE, RIGHT, MED);
             });
         }
-        part(en(5, t, .09, .45, .25), -30, 0, () -> {
+        shareKey(552, 46);
+        if (!bare) part(en(5, t, .09, .45, .25), -30, 0, () -> {
             gold(44, 454, 250, 60, res.next.name, res.next.icon, res.next.act, null);
             double x = 308;
             for (Item o : new Item[]{res.home, res.more}) if (o != null) {

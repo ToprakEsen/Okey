@@ -31,5 +31,12 @@
         <receiver
             android:name=".InstallReceiver"
             android:exported="false" />
+
+        <!-- Hands the picture of a result to the app the player shares it with -->
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

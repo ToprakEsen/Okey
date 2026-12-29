@@ -52,6 +52,11 @@ public final class Records {
         if (r.gameOver) {
             String m = g.classic() ? "classic" : g.partners ? "esli" : "yuzbir";
             add(m + "_played");
+            for (int q = 1; q < 4; q++) {
+                if (g.partners && q == Game.partner(0)) continue;
+                add("vs_" + g.players[q].name);
+                if (ahead(g, q)) add("beat_" + g.players[q].name);
+            }
             if (g.humanWon()) {
                 add(m + "_won");
                 if (level >= 2) add("hard_won");
@@ -62,6 +67,19 @@ public final class Records {
         List<Achievement> now = achievements(), fresh = new ArrayList<>();
         for (int i = 0; i < now.size(); i++) if (now.get(i).done() && !before.get(i).done()) fresh.add(now.get(i));
         return fresh;
+    }
+
+    /** Did the human end the game before this rival? */
+    private static boolean ahead(Game g, int q) {
+        if (g.partners) return g.humanWon();
+        return g.classic() ? g.players[0].total > g.players[q].total : g.players[0].total < g.players[q].total;
+    }
+
+    /** Rivals left behind at least once. */
+    public int beaten() {
+        int n = 0;
+        for (String s : Rivals.names()) if (st.get("beat_" + s) > 0) n++;
+        return n;
     }
 
     /** Raises a counter to this value (never lowers it). Returns what was just achieved. */
@@ -94,6 +112,9 @@ public final class Records {
         l.add(new Achievement("Sv", "Görev adamı", "Görevlerle 10. seviyeye ulaş", st.get("task_level"), 10));
         l.add(new Achievement("Gün", "Günün birincisi", "Günün elinde birinci ol", st.get("daily_first"), 1));
         l.add(new Achievement("7", "Müdavim", "7 gün üst üste günün elini oyna", st.get("daily_streak"), 7));
+        l.add(new Achievement("15", "Mahallenin gözdesi", "Her rakibi en az bir kez geride bırak", beaten(), Rivals.names().size()));
+        l.add(new Achievement("?", "Bulmacacı", "10 bulmaca çöz", st.get("puzzles"), 10));
+        l.add(new Achievement("★★★", "Keskin göz", "20 bulmacayı üç yıldızla çöz", st.get("puzzles_clean"), 20));
         return l;
     }
 }

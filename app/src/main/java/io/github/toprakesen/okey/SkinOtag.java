@@ -601,7 +601,8 @@ final class SkinOtag extends Skin {
             });
         }
         if (strip()) part(en(7, t), 0, 20, () -> strip(540, 1140, 408, 34));
-        part(en(8, t), 0, 30, () -> {
+        shareKey(1171, 46);
+        if (!bare) part(en(8, t), 0, 30, () -> {
             boolean three = res.more != null, one = res.home == null;
             pill(540, 444, one ? 600 : three ? 240 : 330, 64, res.next.name, res.next.act, true, 25);
             if (res.home != null) pill(three ? 792 : 888, 444, three ? 170 : 252, 64, res.home.name, res.home.act, false, 21);

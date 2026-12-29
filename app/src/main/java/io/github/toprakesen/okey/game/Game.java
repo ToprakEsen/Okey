@@ -97,7 +97,49 @@ public final class Game {
 
     public void setListener(Listener l) { listener = l; }
 
+    // ------------------------------------------------------------------ the hand once more
+
+    /** The table after an event, with everybody's tiles. */
+    public static final class Frame {
+        /** null: the hand was picked up here (a saved game). */
+        public final EvType type;
+        public final int player, turn, stock;
+        public final Tile tile;
+        public final String text;
+        public final Tile[][] racks = new Tile[4][];
+        public final List<List<Tile>> piles = new ArrayList<>();
+        public final List<Meld> table = new ArrayList<>();
+        public final boolean[] opened = new boolean[4];
+
+        Frame(Game g, EvType type, int player, Tile tile, String text) {
+            this.type = type; this.player = player; this.tile = tile; this.text = text;
+            turn = g.turn;
+            stock = g.stock.size();
+            for (int i = 0; i < 4; i++) {
+                racks[i] = g.players[i].hand().toArray(new Tile[0]);
+                piles.add(new ArrayList<>(g.discards[i]));
+                opened[i] = g.players[i].opened;
+            }
+            for (Meld m : g.table) table.add(m.copy(g.jokers));
+        }
+    }
+
+    /** This hand so far, or null: nobody wants to see it again. */
+    private ArrayList<Frame> tape;
+
+    public List<Frame> tape() { return tape == null ? Collections.emptyList() : tape; }
+
+    /** Keeps every hand from now on for watching it again. */
+    public void startTape() {
+        tape = new ArrayList<>();
+        if (phase == Phase.DRAW || phase == Phase.PLAY) tape.add(new Frame(this, null, -1, null, null));
+    }
+
     private void emit(EvType t, int p, Tile tile, String text) {
+        if (tape != null) {
+            if (t == EvType.DEAL) tape.clear();
+            tape.add(new Frame(this, t, p, tile, text));
+        }
         if (listener != null) listener.onEvent(new Event(t, p, tile, text));
     }
 
@@ -161,6 +203,7 @@ public final class Game {
         final int turn = Game.this.turn, count = turnCount;
         final Phase phase = Game.this.phase;
         final Review review = Game.this.review.copy();
+        final int taped = tape == null ? 0 : tape.size();
 
         Mark() {
             for (int i = 0; i < 4; i++) {
@@ -191,6 +234,7 @@ public final class Game {
             turnCount = count;
             Game.this.phase = phase;
             Game.this.review = review;
+            while (tape != null && tape.size() > taped) tape.remove(tape.size() - 1);
         }
     }
 
@@ -647,6 +691,7 @@ public final class Game {
                 ev.pos = pos;
                 listener.onEvent(ev);
             }
+            if (tape != null) tape.add(new Frame(this, EvType.TAKE_OKEY, p, okey, told(p, "yerdeki okeyi aldı")));
             Integer by = okeyBy.remove(okey.id);
             int from = by != null ? by : m.owner;
             // taking back your own (or, eşli, your partner's) okey costs nobody anything

@@ -356,7 +356,7 @@ class Ink {
     void person(double x, double y, double r, int seat) { person(x, y, r, seat, TileArt.seatColor(seat), 0x59000000); }
 
     void person(double x, double y, double r, int seat, int ring, int inner) {
-        face(x, y, r, name[seat], seat == 0 ? avatar : icons() ? AvatarArt.FACES + iconOf(seat) : -1, TileArt.seatColor(seat), ring, inner, seat * 1.7);
+        face(x, y, r, name[seat], seat == 0 ? avatar : icons() && (ring != 0 || inner != 0) ? AvatarArt.FACES + iconOf(seat) : -1, TileArt.seatColor(seat), ring, inner, seat * 1.7);
     }
 
     /** The human has an icon of the theme, so the rivals have some too: no two alike. */
@@ -504,6 +504,7 @@ class Ink {
             {"play", "M 8 5 L 8 19 L 19 12 Z"}, {"bars", "M 5 19 L 5 14 M 12 19 L 12 5 M 19 19 L 19 10"},
             {"book", "M 12 7 C 10 5.5 7 5 4 5.5 L 4 18 C 7 17.5 10 18 12 19.5 C 14 18 17 17.5 20 18 L 20 5.5 C 17 5 14 5.5 12 7 L 12 19"},
             {"again", "A 12 12 7.5 45 315 M 19.5 3.5 L 19.5 7.5 L 15.5 7.5"},
+            {"share", "O 6.5 12 2.6 O 17.5 5.8 2.6 O 17.5 18.2 2.6 M 8.8 10.7 L 15.2 7.1 M 8.8 13.3 L 15.2 16.9"},
             {"home", "M 4 11.5 L 12 4.5 L 20 11.5 M 6.5 10 L 6.5 19 L 17.5 19 L 17.5 10"},
             {"gear", "O 12 12 3.2 O 12 12 6.6 M 18.8 12 L 21.4 12 M 16.8 16.8 L 18.6 18.6 M 12 18.8 L 12 21.4 M 7.2 16.8 L 5.4 18.6 M 5.2 12 L 2.6 12 M 7.2 7.2 L 5.4 5.4 M 12 5.2 L 12 2.6 M 16.8 7.2 L 18.6 5.4"},
             {"person", "O 12 8 4 M 4.5 19.5 C 5 12.5 19 12.5 19.5 19.5"},

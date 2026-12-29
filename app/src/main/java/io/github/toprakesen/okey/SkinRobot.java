@@ -690,6 +690,7 @@ final class SkinRobot extends Skin {
                 number(res.total[s], 1140, y + 37, 40, win ? SUN : BRIGHT);
             });
         }
+        shareKey(518, 42);
         Item[] keys = {res.next, res.home, res.more};
         int n = res.home == null ? 1 : res.more == null ? 2 : 3;
         part(en(8, t), 0, 40, () -> {
@@ -698,6 +699,7 @@ final class SkinRobot extends Skin {
                 txt("Bitiren el", 566, 447, 14.5, SOFT, LEFT, COND);
                 strip(562, 902, 487, 36);
             }
+            if (bare) return;
             double x = strip() ? 930 : 548, w = strip() ? 242 : n == 1 ? 624 : 300;
             put(keys[0], x, strip() ? 430 : 438, w, n == 1 && strip() ? 90 : strip() ? 52 : 74, true);
             if (n == 1) return;

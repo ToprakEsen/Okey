@@ -392,7 +392,8 @@ final class SkinCini extends Skin {
             });
         }
         if (strip()) part(en(7, t), 0, 20, () -> strip(540, 1140, 412, 34));
-        part(en(8, t), 0, 30, () -> {
+        shareKey(1118, 52);
+        if (!bare) part(en(8, t), 0, 30, () -> {
             boolean three = res.more != null, one = res.home == null;
             pill(540, 446, one ? 600 : three ? 240 : 330, 60, res.next.name, res.next.act, true, 24);
             if (res.home != null) pill(three ? 792 : 888, 446, three ? 170 : 252, 60, res.home.name, res.home.act, false, 21);

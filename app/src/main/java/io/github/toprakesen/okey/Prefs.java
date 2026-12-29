@@ -55,12 +55,15 @@ final class Prefs {
     String backup() {
         java.util.Map<String, Object> m = new java.util.HashMap<>(sp.getAll());
         m.remove("lastUpdateCheck");
+        m.remove("seenVersion");
         return io.github.toprakesen.okey.game.Backup.write(m);
     }
 
     /** Puts what a backup holds in the place of everything here. */
     boolean restore(java.util.Map<String, Object> m) {
+        String seen = seenVersion();
         SharedPreferences.Editor e = sp.edit().clear();
+        if (seen != null) e.putString("seenVersion", seen);
         for (java.util.Map.Entry<String, Object> x : m.entrySet()) {
             Object v = x.getValue();
             if (v instanceof Integer) e.putInt(x.getKey(), (Integer) v);
@@ -70,6 +73,10 @@ final class Prefs {
         }
         return e.commit();
     }
+
+    /** The version whose news was told last; null = never. */
+    String seenVersion() { return sp.getString("seenVersion", null); }
+    void seenVersion(String v) { sp.edit().putString("seenVersion", v).apply(); }
 
     /** The app was used here before the themes came. */
     boolean played() { return sp.contains("lessonOffered"); }
@@ -143,6 +150,10 @@ final class Prefs {
     String trip() { return sp.getString("trip", null); }
     String tripSave() { return sp.getString("tripSave", null); }
     void trip(String road, String game) { sp.edit().putString("trip", road).putString("tripSave", game).apply(); }
+
+    /** Stars of the puzzles (Puzzle.with). */
+    String puzzles() { return sp.getString("puzzles", ""); }
+    void puzzles(String v) { sp.edit().putString("puzzles", v).apply(); }
 
     /** The first lesson was offered. */
     boolean lessonOffered() { return sp.getBoolean("lessonOffered", false); }

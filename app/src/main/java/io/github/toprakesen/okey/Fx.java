@@ -372,8 +372,24 @@ final class Fx {
         }
     }
 
+    /** A computer player's face. */
+    static final class Rival extends View {
+        private final AvatarArt art = new AvatarArt();
+        private final String name;
+        Rival(Context c, String name) { super(c); this.name = name; }
+        @Override protected void onDraw(Canvas c) { art.portrait(c, getWidth() / 2f, getHeight() / 2f, Math.min(getWidth(), getHeight()) * .46f, name, -1, 0xFF6D8C94); }
+    }
+
     /** One star, earned or not. */
     static final class Star extends View {
+        /** Three in a row. */
+        static View three(Context c, int n, int size) {
+            android.widget.LinearLayout l = new android.widget.LinearLayout(c);
+            l.setGravity(android.view.Gravity.CENTER);
+            for (int i = 0; i < 3; i++) l.addView(new Star(c, i < n), new android.widget.LinearLayout.LayoutParams(size, size));
+            return l;
+        }
+
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private final boolean on;

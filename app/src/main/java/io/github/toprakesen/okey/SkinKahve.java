@@ -496,6 +496,8 @@ final class SkinKahve extends Skin {
             });
             tea(1080, 310, 1.9);
         }
+        shareKey(1168, 424);
+        if (bare) return;
         plate(836, 396, 300, 56, res.next.name, res.next.act, true, 23);
         double w = res.more != null ? 146 : 300;
         if (res.more != null) plate(990, 462, 146, 48, res.more.name, res.more.act, false, 19);

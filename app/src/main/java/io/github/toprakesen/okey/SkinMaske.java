@@ -566,7 +566,8 @@ final class SkinMaske extends Skin {
         Item[] keys = {res.next, res.home, res.more};
         double[] ws = res.home == null ? new double[]{660} : res.more == null ? new double[]{380, 268} : new double[]{270, 184, 184};
         double x = 500;
-        for (int i = 0; i < ws.length; i++) {
+        shareKey(1172, 26);
+        for (int i = 0; i < ws.length && !bare; i++) {
             Item o = keys[i];
             double xx = x, w = ws[i];
             boolean first = i == 0;

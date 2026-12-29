@@ -37,6 +37,13 @@ public final class Rivals {
         return Style.BALANCED;
     }
 
+    /** All names, always in the same order. */
+    public static List<String> names() {
+        List<String> l = new ArrayList<>();
+        for (Object[] r : ALL) l.add((String) r[0]);
+        return l;
+    }
+
     /** All names in random order. */
     public static List<String> shuffled(Random rnd) {
         List<String> l = new ArrayList<>();

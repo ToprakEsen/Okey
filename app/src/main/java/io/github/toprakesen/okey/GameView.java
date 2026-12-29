@@ -27,6 +27,7 @@ import io.github.toprakesen.okey.game.Game;
 import io.github.toprakesen.okey.game.Lesson;
 import io.github.toprakesen.okey.game.Meld;
 import io.github.toprakesen.okey.game.Player;
+import io.github.toprakesen.okey.game.Puzzle;
 import io.github.toprakesen.okey.game.Rivals;
 import io.github.toprakesen.okey.game.Solver;
 import io.github.toprakesen.okey.game.Tile;
@@ -46,6 +47,8 @@ final class GameView extends View implements Game.Listener {
         /** Called at once when a hand ends, before the result is shown. */
         void onHandOver(Game.HandResult r);
         void confirm(String message, String yes, Runnable onYes);
+        /** The puzzle is solved: hints and wrong tries on the way, and what to say about it. */
+        void onSolved(int slips, String why);
     }
 
     private final Game g;
@@ -56,6 +59,13 @@ final class GameView extends View implements Game.Listener {
     String tag;
     /** The first lesson: says what to do next and lets nothing else happen. */
     private Lesson lesson;
+    /** A puzzle instead of a game: nobody else plays, and the hand ends when it is solved. */
+    private Puzzle puzzle;
+    private boolean solved;
+    private int slips, asked;
+    /** The meld on the table a hint speaks of, until then. */
+    private int hintMeld = -1;
+    private long hintUntil;
     /** Said once when the first hand is dealt: what this game is about. */
     String goal;
     private final Prefs prefs;
@@ -171,6 +181,107 @@ final class GameView extends View implements Game.Listener {
     }
 
     void teach(Lesson l) { lesson = l; }
+
+    // ------------------------------------------------------------------ puzzles
+
+    void pose(Puzzle p) { puzzle = p; }
+
+    private boolean laying() { return puzzle != null && puzzle.kind == Puzzle.Kind.OPEN; }
+
+    private void puzzleButtons() {
+        if (solved) return;
+        int n = g.players[0].count();
+        if (laying()) buttons.add(new Btn("Aç", laid() >= g.pointsBar(0), this::openLaid));
+        else if (selected.size() == 1) buttons.add(new Btn("At", puzzle.kind == Puzzle.Kind.WAIT || n == 1, () -> tryDiscard(selected.iterator().next())));
+        if (puzzle.kind == Puzzle.Kind.FINISH && selected.size() >= 3) buttons.add(new Btn("Seçileni Aç", true, this::layMelds));
+        if (canUndo()) {
+            buttons.add(new Btn("Geri Al", false, this::undo));
+            buttons.add(new Btn("Baştan", false, () -> { while (g.undoable() > 1 && g.undo()) { } undo(); }));
+        }
+        buttons.add(new Btn("İpucu", false, this::puzzleHint));
+    }
+
+    /** What the melds put together on the rack are worth. */
+    private int laid() { return Puzzle.value(Puzzle.arranged(g.players[0], g.jokers), g.jokers); }
+
+    private String puzzleStatus() {
+        if (solved) return "Çözdün!";
+        if (laying()) return "Dizdiğin perler " + laid() + " ediyor, " + g.pointsBar(0) + " gerek";
+        if (puzzle.kind == Puzzle.Kind.WAIT) return "Bir taş at: geriye en çok bitiren taş kalsın";
+        int n = g.players[0].count();
+        return n == 1 ? "Son taşını at!" : "Elinde " + n + " taş var, teke indir";
+    }
+
+    private void openLaid() {
+        int v = laid();
+        if (v < g.pointsBar(0)) { note("Yan yana dizdiğin perler " + v + " ediyor, en az " + g.pointsBar(0) + " olmalı."); return; }
+        String e = g.open(0, Puzzle.arranged(g.players[0], g.jokers));
+        if (e != null) { note(e); return; }
+        solved(v + " ile açtın.");
+    }
+
+    /** A discard answers the other two kinds; a wrong one stays in the hand. */
+    private void answer(Tile t) {
+        if (solved) return;
+        if (laying()) { note("Burada taş atılmaz: 101'i tamamlayıp Aç'a bas."); return; }
+        if (puzzle.kind == Puzzle.Kind.FINISH) {
+            int n = g.players[0].count();
+            if (n > 1) { note("Elinde " + n + " taş var: bitirmek için teke indirmelisin."); return; }
+            String e = g.discard(0, t);
+            if (e != null) note(e); else solved("Bütün taşlar yerini buldu.");
+            return;
+        }
+        int w = puzzle.waits.get(t.id), best = puzzle.best();
+        if (w < best) {
+            slips++;
+            selected.clear();
+            note(cap(tileName(t)) + " atarsan " + (w == 0 ? "tek taşla bitemezsin." : "seni " + w + " taş bitirir. Daha iyisi var."));
+            return;
+        }
+        String e = g.discard(0, t);
+        if (e != null) { note(e); return; }
+        solved(cap(tileName(t)) + " atınca elini " + best + " taş bitiriyor.");
+    }
+
+    private static String cap(String s) { return s.substring(0, 1).toUpperCase(TR) + s.substring(1); }
+
+    private void solved(String why) {
+        solved = true;
+        selected.clear();
+        refresh();
+        handler.postDelayed(() -> host.onSolved(slips, why), 1300);
+    }
+
+    private void puzzleHint() {
+        sounds.click();
+        String s;
+        List<Tile> show = new ArrayList<>();
+        if (laying()) {
+            List<List<Tile>> o = g.bestOpening(0);
+            if (o == null) return;
+            show.addAll(o.get(asked++ % o.size()));
+            s = "bu taşlar bir per (seçtim)";
+        } else if (puzzle.kind == Puzzle.Kind.WAIT) {
+            if (asked++ == 0) s = "doğru taşı atınca seni " + puzzle.best() + " taş bitirecek";
+            else {
+                for (Tile t : g.players[0].hand()) if (show.isEmpty() && puzzle.waits.get(t.id) == puzzle.best()) show.add(t);
+                s = tileName(show.get(0)) + " taşını at";
+            }
+        } else if (g.players[0].count() == 1) { showBanner("İpucu: kalan taşını at, el bitsin", 0xFF2E5F7D, 3500); return; }
+        else {
+            List<Puzzle.Step> way = Puzzle.finish(g);
+            if (way == null) { showBanner("İpucu: buradan bitmiyor, Geri Al", 0xFF2E5F7D, 3500); return; } // costs nothing
+            Puzzle.Step st = way.get(0);
+            show.addAll(st.tiles);
+            hintMeld = st.meld;
+            hintUntil = SystemClock.uptimeMillis() + 5000;
+            s = st.meld < 0 ? "seçtiğim taşlarla yeni per aç" : tileName(show.get(0)) + (st.swap ? " taşını perdeki okeyin yerine koy" : " taşını yerdeki pere işle");
+        }
+        slips++;
+        selected.clear();
+        selected.addAll(show);
+        showBanner("İpucu: " + s, 0xFF2E5F7D, 3500);
+    }
 
     /** Does the lesson allow this now? Otherwise it says what comes first. */
     private boolean may(Lesson.Act a, Tile t) {
@@ -312,6 +423,7 @@ final class GameView extends View implements Game.Listener {
         if (!skin.lanes) seats();
         drawStock(c, pulse);
         for (int p = 0; p < 4; p++) drawPile(c, p, pulse);
+        if (now < hintUntil && hintMeld >= 0 && hintMeld < meldBoxes.size()) glow(c, meldBoxes.get(hintMeld), pulse);
         drawStatus(c, now);
         if (seenOpen) drawSeen(c);
         for (Btn b : buttons) drawButton(b);
@@ -594,7 +706,7 @@ final class GameView extends View implements Game.Listener {
     }
 
     /** Can the key be offered? The taking of the neighbour's tile has its own ("Geri Bırak"). */
-    private boolean canUndo() { return lesson == null && !autoplay && g.undoable() > (g.mustUse != null ? 1 : 0); }
+    private boolean canUndo() { return lesson == null && !solved && !autoplay && g.undoable() > (g.mustUse != null ? 1 : 0); }
 
     private void undo() {
         java.util.Map<Tile, RectF> was = places();
@@ -661,7 +773,7 @@ final class GameView extends View implements Game.Listener {
     }
 
     private void drawFinishZone(Canvas c) {
-        if (!myPlay() || dealing()) return;
+        if (!myPlay() || dealing() || puzzle != null) return;
         boolean hot = dragging && src == Src.RACK && finishZone.contains(curX, curY);
         skin.pocket(finishZone.centerX(), finishZone.centerY(), 58, "");
         if (hot) glow(c, finishZone, 1);
@@ -830,6 +942,7 @@ final class GameView extends View implements Game.Listener {
 
     private String statusText() {
         long now = SystemClock.uptimeMillis();
+        if (puzzle != null) return puzzleStatus();
         if (now < dealUntil) return "Taşlar dağıtılıyor…";
         if (g.phase == Game.Phase.HAND_OVER || g.phase == Game.Phase.GAME_OVER) return "El bitti";
         if (g.turn != 0) return g.players[g.turn].name + " oynuyor…";
@@ -849,7 +962,7 @@ final class GameView extends View implements Game.Listener {
 
     /** 101, until the hand is opened: points of the melds in hand, always in the same place, whoever plays. */
     private boolean gaugeShown() {
-        return !g.classic() && lesson == null && !dealing() && !g.players[0].opened && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY);
+        return !g.classic() && lesson == null && puzzle == null && !dealing() && !g.players[0].opened && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY);
     }
 
     private int worth() {
@@ -1052,6 +1165,8 @@ final class GameView extends View implements Game.Listener {
         if (!live || dealing()) return;
         Player me = g.players[0];
         if (lesson != null) { lessonButtons(); return; }
+        if (puzzle != null) puzzleButtons();
+        else {
         if (g.canShow(0)) buttons.add(new Btn("Göster", true, () -> act(g.showIndicator(0))));
         if (myPlay()) {
             if (g.classic()) {
@@ -1071,7 +1186,8 @@ final class GameView extends View implements Game.Listener {
         }
         if (canUndo()) buttons.add(new Btn("Geri Al", g.turn != 0, this::undo));
         if (myDraw() || myPlay()) buttons.add(new Btn("İpucu", false, this::hint));
-        if (hasOkey()) buttons.add(new Btn("Okeyi Çevir", false, this::flipOkey));
+        }
+        if (puzzle == null && hasOkey()) buttons.add(new Btn("Okeyi Çevir", false, this::flipOkey));
         double gap = skin.btnGap, total = -gap;
         double[] ws = new double[buttons.size()];
         for (int i = 0; i < buttons.size(); i++) { ws[i] = skin.btnW(buttons.get(i).label, buttons.get(i).primary); total += ws[i] + gap; }
@@ -1123,12 +1239,12 @@ final class GameView extends View implements Game.Listener {
         return n;
     }
 
-    /** The lesson always shows the okey. */
-    private boolean okeyDown() { return lesson == null && prefs.okeyDown(); }
+    /** The lesson and the puzzles always show the okey. */
+    private boolean okeyDown() { return lesson == null && puzzle == null && prefs.okeyDown(); }
 
     /** Turns the okey on the rack over, like players do at a real table. */
     private void flipOkey() {
-        if (lesson != null) return;
+        if (lesson != null || puzzle != null) return;
         prefs.okeyDown(!prefs.okeyDown());
         flipStart = SystemClock.uptimeMillis();
         sounds.rack(140);
@@ -1165,11 +1281,20 @@ final class GameView extends View implements Game.Listener {
 
     private void sortRuns() {
         if (!may(Lesson.Act.SORT, null)) return;
+        if (laying()) { plain(false); return; }
         arrangeRuns();
         if (lesson != null) lesson.sorted();
     }
 
-    private void sortPairs() { if (may(Lesson.Act.OTHER, null)) arrangePairs(); }
+    /** The melds are what is asked for here: only by colour or by number. */
+    private void plain(boolean byNumber) {
+        Puzzle.plain(g.players[0], g.jokers, byNumber);
+        slideRack();
+        sounds.sort();
+        invalidate();
+    }
+
+    private void sortPairs() { if (laying()) plain(true); else if (may(Lesson.Act.OTHER, null)) arrangePairs(); }
 
     private void arrangeRuns() {
         Player me = g.players[0];
@@ -1306,6 +1431,7 @@ final class GameView extends View implements Game.Listener {
 
     private void tryDiscard(Tile t) {
         if (!may(Lesson.Act.DISCARD, t)) return;
+        if (puzzle != null) { answer(t); return; }
         String pen = g.discardPenalty(0, t);
         if (pen != null) { host.confirm(pen + " Yine de atılsın mı?", "At", () -> doDiscard(t)); return; }
         doDiscard(t);
@@ -1321,6 +1447,7 @@ final class GameView extends View implements Game.Listener {
     /** Recompute hints and let the computer players move if it is their turn. */
     private void refresh() {
         finishTile = null;
+        hintUntil = 0;
         openValue = -1;
         pairsReady = false;
         if (myPlay()) {
@@ -1337,7 +1464,7 @@ final class GameView extends View implements Game.Listener {
         invalidate();
     }
 
-    private boolean timing() { return turnLimit > 0 && lesson == null && !autoplay && !dealing() && (myDraw() || myPlay()); }
+    private boolean timing() { return turnLimit > 0 && lesson == null && puzzle == null && !autoplay && !dealing() && (myDraw() || myPlay()); }
 
     private final Runnable clock = new Runnable() {
         @Override public void run() {
@@ -1391,7 +1518,7 @@ final class GameView extends View implements Game.Listener {
 
     private void pump() {
         handler.removeCallbacks(botStep);
-        if (!paused && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY) && (g.turn != 0 || autoplay))
+        if (!paused && puzzle == null && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY) && (g.turn != 0 || autoplay))
             handler.postDelayed(botStep, Math.max(0, dealUntil - SystemClock.uptimeMillis()) + (autoplay ? 120 : think(g.phase == Game.Phase.DRAW)));
     }
 
@@ -1564,6 +1691,7 @@ final class GameView extends View implements Game.Listener {
                 else say(g.partners ? 2 : 1, g.partners ? "Ortak, o işlekti!" : "O taş işlekti!");
                 break;
             case HAND_END: {
+                if (puzzle != null) { sounds.slam(300); break; }
                 if (e.player >= 0) sounds.slam(e.player == 0 && suppressFly ? 0 : 300);
                 final Game.HandResult r = g.last;
                 // the last hand is followed by the sound of the whole game, on the result card
@@ -1749,6 +1877,7 @@ final class GameView extends View implements Game.Listener {
                 if (myPlay() && padded(piles[0], x, y)) {
                     selected.remove(t);
                     if (!may(Lesson.Act.DISCARD, t)) { settle(t); return; }
+                    if (puzzle != null) { suppressFly = true; answer(t); suppressFly = false; if (g.players[0].has(t)) settle(t); return; }
                     String pen = g.discardPenalty(0, t);
                     if (pen != null) { settle(t); host.confirm(pen + " Yine de atılsın mı?", "At", () -> doDiscard(t)); return; }
                     suppressFly = true;
@@ -1757,7 +1886,7 @@ final class GameView extends View implements Game.Listener {
                     haptic();
                     return;
                 }
-                if (g.classic() && myPlay() && finishZone.contains(x, y)) {
+                if (puzzle == null && g.classic() && myPlay() && finishZone.contains(x, y)) {
                     suppressFly = true;
                     String e = g.finishClassic(0, t);
                     if (e != null) settle(t);

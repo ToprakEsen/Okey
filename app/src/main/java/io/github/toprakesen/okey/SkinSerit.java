@@ -247,7 +247,8 @@ final class SkinSerit extends Skin {
             });
         }
         if (strip()) part(en(5, t), 0, 40, () -> strip(24, 878, 486, 42));
-        part(en(5, t), 0, 60, () -> {
+        shareKey(864, 36);
+        if (!bare) part(en(5, t), 0, 60, () -> {
             boolean one = res.home == null;
             double nh = one ? 400 : 260;
             rr(896, 116, 280, nh, 20); fill(key(res.next.name, 896, 116, 280, nh, res.next.act) ? 0xFFD9A745 : SUN);
