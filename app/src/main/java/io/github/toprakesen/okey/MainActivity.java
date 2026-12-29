@@ -310,7 +310,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         ambience.music(prefs.sound() ? prefs.music() : 0);
     }
 
-    /** Each theme has its sounds: Otağ those of the steppe, Robot those of a club, the others those of the coffeehouse. */
+    /** Each theme has its sounds: Otağ those of the steppe, Tuhaf, Maske and Robot their own, the others those of the coffeehouse. */
     private void voices() {
         sounds.stopTune();
         sounds.voices(Look.skin);
@@ -735,7 +735,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     private List<Skin.Row> soundRows(int skin) {
         List<Skin.Row> l = new ArrayList<>();
         l.add(toggleRow("Ses", null, prefs::sound, this::soundOn));
-        l.add(levelRow(skin == Skin.OTAG ? "Bozkır yeli" : skin == Skin.ROBOT ? "Kulüp sesi" : "Uğultu", LOUDNESS, prefs::murmur, i -> { prefs.murmur(i); ambient(); }));
+        l.add(levelRow(skin == Skin.OTAG ? "Bozkır yeli" : skin == Skin.TUHAF ? "Sokak sesi" : skin == Skin.MASKE ? "Yağmur sesi" : skin == Skin.ROBOT ? "Kulüp sesi" : "Uğultu", LOUDNESS, prefs::murmur, i -> { prefs.murmur(i); ambient(); }));
         l.add(levelRow("Müzik", LOUDNESS, prefs::music, i -> { prefs.music(i); ambient(); }));
         for (int i = 1; i < 3; i++) l.get(i).faint = () -> !prefs.sound();
         return l;

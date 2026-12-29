@@ -6,6 +6,8 @@ import java.util.List;
 /** What each version brought, newest first; told once after an update. */
 final class News {
     private static final String[][] ALL = {
+            {"1.17.0",
+                    "Tuhaf ve Maske temalarının artık kendi sesleri ve müziği var"},
             {"1.16.0",
                     "Yenilikler: her güncellemeden sonra neyin değiştiğini burada görürsün",
                     "Sonucu paylaş: el sonu ekranındaki yuvarlak tuş, tabloyu resim olarak arkadaşlarına gönderir",

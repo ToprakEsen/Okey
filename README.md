@@ -140,7 +140,7 @@
 | 👋 **Tema tanıtımı** | İlk açılışta temalar kaydırılarak gezilir; masa, ana menü ve duraklatma ekranı gösterilir, beğendiğinle başlarsın |
 | ⚙️ **Ayarlar** | Oyuncu, Oyun, Görünüm, Ses: her tema kendi biçiminde gösterir (Kahvehane'de bir defter, Maske'de kadife oda) |
 | ⏸️ **Duraklatma ekranı** | Botlar ve süre gerçekten durur; masa arkada bulanıklaşır. Ses, uğultu ve müzik buradan da ayarlanır |
-| 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur. Menü, uyarı, kazanma ve kaybetme sesleri kahvehane fasılı; kazanma ezgisi ayarlardan seçilir (Roman havası, oyun havası, karışık). Arkada kahvehane uğultusu ve sakin bir fasıl müziği; ikisinin sesi ayrı ayarlanır. Otağ temasının sesleri Orta Asya'dan: kopuz, ıklığ, şaman davulu, ağız kopuzu, gırtlak ezgisi ve bozkır yeli. Robot temasınınkiler diskodan: bas gitar, elektrikli piyano, şarkı söyleyen bir robot ve yandaki kulübün uğultusu. Ses ve titreşim ayrı ayrı kapatılabilir |
+| 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur. Menü, uyarı, kazanma ve kaybetme sesleri kahvehane fasılı; kazanma ezgisi ayarlardan seçilir (Roman havası, oyun havası, karışık). Arkada kahvehane uğultusu ve sakin bir fasıl müziği; ikisinin sesi ayrı ayarlanır. Otağ temasının sesleri Orta Asya'dan: kopuz, ıklığ, şaman davulu, ağız kopuzu, gırtlak ezgisi ve bozkır yeli. Robot temasınınkiler diskodan: bas gitar, elektrikli piyano, şarkı söyleyen bir robot ve yandaki kulübün uğultusu. Tuhaf'ta yumruk yağmuru, uğursuz bir gümbürtü, piyano ve bakır üflemeliler, Maske'de asit caz, kart ve kesik sesleri, camda yağmur var. Ses ve titreşim ayrı ayrı kapatılabilir |
 | 🔄 **Otomatik güncelleme** | Yeni sürümü kendisi indirir, doğrular ve kurar |
 
 <p align="center">
@@ -276,6 +276,7 @@ Hepsi [CC0](https://creativecommons.org/publicdomain/zero/1.0/) lisanslı (serbe
 - Otağ, bozkır yeli: [Mongolian film windblown steppe](https://freesound.org/s/667115/), Jim-Bretherick
 - Otağ, atlar: [a herd of horses](https://freesound.org/s/547967/), gurek; [6 horses gallop](https://freesound.org/s/527430/), bruno.auzet; [Horse Neigh](https://freesound.org/s/826753/), Salsero_classic
 - Robot: ezgiler ve çalgılar `tools/sounds/robot.py` ile üretildi; taş, alkış ve kulüp uğultusu bu listedeki kayıtlardan işlendi
+- Tuhaf ve Maske: ezgiler `tools/sounds/tuhaf_maske.py` ile yazıldı; çalgılar [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) ve [VCSL](https://github.com/sgossner/VCSL) kayıtlarından (CC0), gitar, org ve koro bilgisayarla üretildi
 - Otağ, uzaktaki kurt: [solitary wolf howl](https://freesound.org/s/500646/), betchkal
 - Kahvehane uğultusu: [murmuring café](https://freesound.org/s/766655/), blaastaal ve [Cafe' Atmosphere](https://freesound.org/s/478115/), Nautzera
 - Alkış: [small group clapping](https://freesound.org/s/347034/), gladkiy

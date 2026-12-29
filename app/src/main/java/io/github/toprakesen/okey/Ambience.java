@@ -8,7 +8,7 @@ import android.os.Handler;
 import android.os.Looper;
 
 /**
- * What is heard behind the game: the murmur of a coffeehouse and quiet music, (Otağ) the wind of the steppe and a kopuz, or (Robot) a club next door and its band. Main thread only.
+ * What is heard behind the game: the murmur of a coffeehouse and quiet music, (Otağ) the wind of the steppe and a kopuz, (Tuhaf) an uneasy street, (Maske) rain on the window of a jazz club, or (Robot) a club next door and its band. Main thread only.
  * MediaPlayer leaves a short gap when it loops, so each recording ends in a fade (music: in the last
  * notes ringing out) and a second player starts it again on top of that; a few ms more or less do not matter.
  * Asks for no audio focus: whoever listens to music of their own keeps it, and ours stays off.
@@ -30,8 +30,8 @@ final class Ambience {
 
     /** What belongs to a theme. */
     void voices(int skin) {
-        murmur.use(skin == Skin.OTAG ? R.raw.o_steppe : skin == Skin.ROBOT ? R.raw.r_club : R.raw.bg_murmur);
-        music.use(skin == Skin.OTAG ? R.raw.o_music : skin == Skin.ROBOT ? R.raw.r_music : R.raw.bg_music);
+        murmur.use(skin == Skin.OTAG ? R.raw.o_steppe : skin == Skin.TUHAF ? R.raw.t_club : skin == Skin.MASKE ? R.raw.m_club : skin == Skin.ROBOT ? R.raw.r_club : R.raw.bg_murmur);
+        music.use(skin == Skin.OTAG ? R.raw.o_music : skin == Skin.TUHAF ? R.raw.t_music : skin == Skin.MASKE ? R.raw.m_music : skin == Skin.ROBOT ? R.raw.r_music : R.raw.bg_music);
         wake();
     }
 
