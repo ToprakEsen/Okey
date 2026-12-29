@@ -57,6 +57,8 @@ final class SkinTuhaf extends Skin {
         txt(s, 0, 0, z, col, al, f);
         restore();
     }
+    /** A cry in the middle of the action. */
+    void shout(String s, double x, double y, double z, double rot) { jt(s, x, y, z, SUN, MID, rot, BLOOD, .22, FAT, 0); }
     private void jt(String s, double x, double y, double z, int col) { jt(s, x, y, z, col, MID, 0, 0, .2, FAT, 0); }
     private void jt(String s, double x, double y, double z, int col, int al, double max) { jt(s, x, y, z, col, al, 0, 0, .18, FAT, max); }
 
@@ -72,7 +74,7 @@ final class SkinTuhaf extends Skin {
     }
 
     /** Lines that rush towards a point. */
-    private void rush(double cx, double cy, double r0, double r1, int n, int c, int seed) {
+    void rush(double cx, double cy, double r0, double r1, int n, int c, int seed) {
         Rnd r = new Rnd(seed);
         p.rewind();
         for (int i = 0; i < n; i++) {
@@ -129,7 +131,7 @@ final class SkinTuhaf extends Skin {
     }
 
     /** A clenched hand, seen from the front. */
-    private void fist(double x, double y, double s, double rot, int c, int metal) {
+    void fist(double x, double y, double s, double rot, int c, int metal) {
         save();
         move(x, y); turn(rot); zoom(s, s);
         rr(-.56, -.48, 1.12, .98, .24); fill(INKY);

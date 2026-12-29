@@ -63,6 +63,7 @@ import io.github.toprakesen.okey.game.Solver;
 import io.github.toprakesen.okey.game.Tasks;
 import io.github.toprakesen.okey.game.Tile;
 import io.github.toprakesen.okey.game.Trip;
+import io.github.toprakesen.okey.game.Weeks;
 
 /** Menu, settings and dialogs; hosts the table (GameView) while a game runs. Checks for updates. */
 public final class MainActivity extends Activity implements GameView.Host {
@@ -95,6 +96,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     /** Works out the summary of the hand that just ended. */
     private FutureTask<Summary> summary;
     private Records records;
+    private Weeks weeks;
     /** Earned in the hand that just ended; shown on its result card. */
     private List<Records.Achievement> fresh = new ArrayList<>();
     /** Tasks done with that hand. */
@@ -130,6 +132,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         cup = demo == null ? Cup.load(prefs.cup()) : null;
         trip = Trip.load(demo == null ? prefs.trip() : "7,5,3,1,7,3,1,0,0,0,0,0,;6;0,0,0,0,0,0");
         tasks = new Tasks(demo == null ? prefs.tasks() : LocalDate.now().toEpochDay() + ";1,1,0;760");
+        weeks = new Weeks(demo == null ? prefs.weeks() : demoWeeks());
         // test runs keep their own counters and do not touch the real ones
         if (demo != null) records = new Records(demoStore(demo.equals("stats")));
         else records = new Records(new Records.Store() {
@@ -152,9 +155,11 @@ public final class MainActivity extends Activity implements GameView.Host {
         setContentView(all);
         if (demo == null && !prefs.themesShown()) showMeet(before); else showMenu();
         immersive(getWindow()); // needs the decor view, which setContentView creates
-        if (demo == null) { if (prefs.themesShown()) offerLesson(); tellNews(before); }
+        if (demo == null) { if (prefs.themesShown()) offerLesson(); if (!tellNews(before)) tellWeek(); }
         else if (demo.equals("news")) showNews(News.since(null, Updater.current(this)));
         else if (demo.equals("menu")) { }
+        else if (demo.equals("week")) showWeek(getIntent().getIntExtra("tab", 0) == 1);
+        else if (demo.equals("weekcard")) showWeekCard(weeks.last(LocalDate.now()));
         else if (demo.startsWith("meet")) showMeet(demo.equals("meetold"));
         else if (demo.equals("welcome")) offerLessonCard();
         else if (demo.equals("stats")) showStats();
@@ -183,9 +188,16 @@ public final class MainActivity extends Activity implements GameView.Host {
         else if (demo.endsWith("win")) { showWonGame(demo.startsWith("101") ? Game.Mode.YUZBIR : Game.Mode.CLASSIC, demo.contains("esli")); }
         else {
             startGame(demo.startsWith("101") ? Game.Mode.YUZBIR : Game.Mode.CLASSIC, demo.contains("esli"));
-            if (demo.endsWith("okey")) gameView.skipToOkey();
+            if (demo.endsWith("finale")) gameView.showFinale(getIntent().getIntExtra("tab", 420));
+            else if (demo.endsWith("talk")) gameView.showTalk();
+            else if (demo.endsWith("okey")) gameView.skipToOkey();
             else gameView.setAutoplay(true, demo.endsWith("el"));
         }
+    }
+
+    private static String demoWeeks() {
+        long m = Weeks.monday(LocalDate.now()).toEpochDay();
+        return m + ";34;11;9;4;138;" + ((1 << LocalDate.now().getDayOfWeek().getValue()) - 1 & 95) + ";Elif:5:4,Kemal:4:1,Derya:6:3,Cem:3:2|" + (m - 7) + ";28;12;8;3;121;91;Fatma:4:3,Hasan:5:1";
     }
 
     private static Records.Store demoStore(boolean filled) {
@@ -890,6 +902,11 @@ public final class MainActivity extends Activity implements GameView.Host {
         s.end(9);
         s.txt("Okey", 1184, 527, 17, 0xCCFFFFFF, Ink.RIGHT, Ink.MED);
         String text = kind == Kind.DAILY && counts && daily.get(day) != null ? dailyText(day) : "Okey · " + e.sub + "\n" + e.head + "\n" + APP_URL;
+        send(b, text, "Sonucu paylaş");
+    }
+
+    /** Hands a picture to another app. */
+    private void send(Bitmap b, String text, String title) {
         final java.io.File f = ShareProvider.file(this);
         new Thread(() -> {
             boolean ok = false;
@@ -904,7 +921,7 @@ public final class MainActivity extends Activity implements GameView.Host {
                 android.net.Uri u = ShareProvider.uri(this);
                 Intent i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 i.setClipData(android.content.ClipData.newRawUri("Okey", u)); // so that the window of choices can show it too
-                startActivity(Intent.createChooser(i, "Sonucu paylaş"));
+                startActivity(Intent.createChooser(i, title));
             });
         }, "share").start();
     }
@@ -950,6 +967,8 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (r.gameOver && !demo && kind == Kind.NORMAL) prefs.clearSave();
         if (kind == Kind.DAILY && !counts) return; // practice
         fresh = records.record(game, r, level);
+        weeks.hand(LocalDate.now(), game, r);
+        if (!demo) prefs.weeks(weeks.save());
         told = tasks.hand(LocalDate.now(), game, r, kind == Kind.DAILY ? Tasks.Place.DAILY : kind == Kind.CUP ? Tasks.Place.CUP : kind == Kind.TRIP ? Tasks.Place.TRIP : Tasks.Place.TABLE, level);
         if (!demo) prefs.tasks(tasks.save());
         fresh.addAll(records.reach("task_level", tasks.level()));
@@ -1064,13 +1083,73 @@ public final class MainActivity extends Activity implements GameView.Host {
     // ------------------------------------------------------------------ news
 
     /** After an update: what is new, once. before: the app was used here already. */
-    private void tellNews(boolean before) {
+    private boolean tellNews(boolean before) {
         String now = Updater.current(this), seen = prefs.seenVersion();
-        if (now.equals(seen)) return;
+        if (now.equals(seen)) return false;
         prefs.seenVersion(now);
-        if (!before || !prefs.themesShown()) return; // everything is new
+        if (!before || !prefs.themesShown()) return false; // everything is new
         List<String> l = News.since(seen, now);
         if (!l.isEmpty()) ui.postDelayed(() -> { if (!isFinishing() && game == null) showNews(l); }, 900);
+        return !l.isEmpty();
+    }
+
+    // ------------------------------------------------------------------ the week
+
+    /** When a new week has begun: how the last one went, once. */
+    private void tellWeek() {
+        Weeks.Week l = weeks.last(LocalDate.now());
+        if (l == null || l.monday.toEpochDay() <= prefs.weekTold() || !prefs.themesShown()) return;
+        ui.postDelayed(() -> {
+            if (isFinishing() || game != null || inSettings) return; // next time
+            prefs.weekTold(l.monday.toEpochDay());
+            showWeekCard(l);
+        }, 900);
+    }
+
+    private void showWeekCard(Weeks.Week l) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(Look.slanted ? heading("Haftanın özeti") : title("Haftanın özeti", 22, 0xFFF4C872));
+        TextView v = label(WeekView.span(l.monday), 13, 0x99FFFFFF), t = label(l.hands + " el oynadın, " + l.finished + " tanesini sen bitirdin." + (l.beaten() == null ? "" : " En çok geçtiğin rakip: " + l.beaten() + "."), 16, 0xF2FFFFFF);
+        if (Look.slanted) { v.setGravity(Gravity.START); t.setGravity(Gravity.START); }
+        t.setPadding(0, px(10), 0, 0);
+        box.addView(v);
+        box.addView(t);
+        overlay(box, 460, "Özete bak", () -> showWeek(true), "Kapat", () -> { }, true);
+    }
+
+    /** This week, or the last one that was played. */
+    private void showWeek(boolean past) {
+        leaveGame();
+        LocalDate today = LocalDate.now();
+        Weeks.Week now = weeks.now(today), last = weeks.last(today), w = past && last != null ? last : now;
+        Skin s = skin();
+        s.name[0] = prefs.name();
+        WeekView v = new WeekView(this, s, w, w == now ? last : null, today);
+        LinearLayout all = new LinearLayout(this);
+        all.setOrientation(LinearLayout.VERTICAL);
+        all.setGravity(Gravity.CENTER_HORIZONTAL);
+        all.setPadding(0, px(8), 0, px(12));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setMinimumHeight(px(36));
+        TextView span = title(WeekView.span(w.monday), 17, 0xFFF4C872);
+        span.setGravity(Gravity.START);
+        top.addView(span, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        all.addView(top, fill());
+        LinearLayout.LayoutParams vp = fill();
+        vp.topMargin = px(6);
+        all.addView(v, vp);
+        if (w.hands > 0) {
+            top.addView(press("Resmi paylaş", true, () -> {
+                Skin x = skin();
+                x.name[0] = prefs.name();
+                WeekView big = new WeekView(this, x, w, w == now ? last : null, today);
+                send(big.picture(), "Okey · Haftanın özeti\n" + big.text() + "\n" + APP_URL, "Haftanın özetini paylaş");
+            }), new LinearLayout.LayoutParams(px(170), px(36)));
+        }
+        openPage("Haftanın özeti", new MenuArt.Backdrop(this, prefs.theme()), all,
+                last == null ? null : segments(new String[]{"Bu hafta", "Önceki"}, w == now ? 0 : 1, i -> { if ((i == 1) != (w != now)) showWeek(i == 1); }));
     }
 
     private void showNews(List<String> lines) {
@@ -2066,6 +2145,7 @@ public final class MainActivity extends Activity implements GameView.Host {
         all.setOrientation(LinearLayout.VERTICAL);
         all.setPadding(0, 0, 0, px(20));
 
+        boolean narrow = getResources().getConfiguration().screenWidthDp < 700;
         LinearLayout modes = new LinearLayout(this);
         String[] key = {"classic", "yuzbir", "esli"}, name = {"Klasik Okey", "101 Okey", "Eşli 101"};
         int[] color = {0xFFE8B04B, 0xFF5BC0BE, 0xFFB79CE8};
@@ -2078,8 +2158,15 @@ public final class MainActivity extends Activity implements GameView.Host {
             TextView t = label(played == 0 ? "Henüz oynamadın" : played + " oyun\n" + won + (i == 2 ? " galibiyet" : " birincilik"), 14, 0xE6FFFFFF);
             t.setGravity(Gravity.START);
             t.setLineSpacing(0, 1.2f);
-            t.setPadding(px(12), 0, 0, 0);
-            row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            if (narrow) { // no room beside the ring
+                row.setOrientation(LinearLayout.VERTICAL);
+                t.setGravity(Gravity.CENTER);
+                t.setPadding(0, px(6), 0, 0);
+                row.addView(t, fill());
+            } else {
+                t.setPadding(px(12), 0, 0, 0);
+                row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            }
             c.addView(row, rowLp());
         }
         all.addView(modes);
@@ -2174,7 +2261,9 @@ public final class MainActivity extends Activity implements GameView.Host {
         keys.addView(press("Yedekten yükle", false, () -> pickFile(LOAD)), growLp());
         keys.addView(press("Dosyaya kaydet", true, () -> pickFile(STORE)), growLp());
         safe.addView(keys);
-        openPage("İstatistik ve başarımlar", new MenuArt.Backdrop(this, prefs.theme()), all);
+        View week = press("Haftanın özeti", true, () -> showWeek(false));
+        week.setMinimumHeight(px(40));
+        openPage(narrow ? "İstatistik" : "İstatistik ve başarımlar", new MenuArt.Backdrop(this, prefs.theme()), all, week);
     }
 
     // ------------------------------------------------------------------ backup

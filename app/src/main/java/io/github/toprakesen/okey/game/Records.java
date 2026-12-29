@@ -70,7 +70,7 @@ public final class Records {
     }
 
     /** Did the human end the game before this rival? */
-    private static boolean ahead(Game g, int q) {
+    static boolean ahead(Game g, int q) {
         if (g.partners) return g.humanWon();
         return g.classic() ? g.players[0].total > g.players[q].total : g.players[0].total < g.players[q].total;
     }

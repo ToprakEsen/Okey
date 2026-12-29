@@ -152,6 +152,31 @@ abstract class Skin extends Ink {
         restore();
     }
 
+    /** The human's face at the table: its middle. */
+    double faceX() { return lanes ? 72 : seat[0].x; }
+    double faceY() { return lanes ? 408 : seat[0].y; }
+
+    /** What the human says, above their face. */
+    void talk(String s, double a) {
+        double w = wid(s, 18, MED) + 32, x = 12, y = faceY() - 92, tip = faceX() + 4;
+        save();
+        ga *= a;
+        rr(x, y + 3, w, 38, 14); fill(black(.3));
+        rr(x, y, w, 38, 14); fill(bubble);
+        poly(tip - 9, y + 34, tip + 11, y + 34, tip - 2, y + 50); fill(bubble);
+        txt(s, x + w / 2, y + 25.5, 18, bubbleInk, MID, MED);
+        restore();
+    }
+
+    /** The small sign beside the face: a tap opens what can be said. */
+    void talkKey(boolean hit) {
+        double x = faceX() + 36, y = faceY() - 30;
+        dot(x, y + 2, 15, black(.35));
+        circ(x, y, 15); fill(hit ? at(bubble, .7) : bubble); stroke(bubbleInk, 1.6);
+        poly(x - 9, y + 9, x - 12, y + 19, x - 1, y + 14); fill(bubble);
+        for (int i = -1; i < 2; i++) dot(x + i * 6.5, y, 2.4, bubbleInk);
+    }
+
     static String tas(int n) { return n + " taş"; }
 
     // ------------------------------------------------------------------ the screens: what they show (filled in by MainActivity)

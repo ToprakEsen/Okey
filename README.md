@@ -138,6 +138,9 @@
 | 🀄 **Temaya özel taşlar** | Sekiz temanın her birinin kendi taşı var: aşınmış kemik, dikişli keçe, damgalı oyma, çini, kesme kâğıt, krom… Fildişi, beyaz ve koyu taşlar da duruyor |
 | 🦊 **Temaya özel ikonlar** | Her temada on profil ikonu, toplam seksen; birini seçince rakipler de o temanın ikonlarını takar |
 | 👋 **Tema tanıtımı** | İlk açılışta temalar kaydırılarak gezilir; masa, ana menü ve duraklatma ekranı gösterilir, beğendiğinle başlarsın |
+| 💥 **Son taş** | Eli bitiren taş her temada başka iner: masaya şaklatılır, okla saplanır, lale açar, yumrukla çakılır, iki kesikle biter, ışık huzmesinden iner |
+| 💬 **Laf at** | Yüzüne dokunup sekiz sözden birini seç; rakipler huylarına göre cevap verir. "Hadi be!" dersen sıradaki acele eder |
+| 📅 **Haftanın özeti** | Kaç el, kaç galibiyet, en yüksek açılış, en çok geçtiğin ve seni en çok geçen rakip; resim olarak paylaşılır |
 | ⚙️ **Ayarlar** | Oyuncu, Oyun, Görünüm, Ses: her tema kendi biçiminde gösterir (Kahvehane'de bir defter, Maske'de kadife oda) |
 | ⏸️ **Duraklatma ekranı** | Botlar ve süre gerçekten durur; masa arkada bulanıklaşır. Ses, uğultu ve müzik buradan da ayarlanır |
 | 🔔 **Ses ve titreşim** | Gerçek taş kayıtları: ıstakaya, masaya ve taşa değen taş ayrı ses verir, karıştırma ve dağıtma duyulur. Menü, uyarı, kazanma ve kaybetme sesleri kahvehane fasılı; kazanma ezgisi ayarlardan seçilir (Roman havası, oyun havası, karışık). Arkada kahvehane uğultusu ve sakin bir fasıl müziği; ikisinin sesi ayrı ayarlanır. Otağ temasının sesleri Orta Asya'dan: kopuz, ıklığ, şaman davulu, ağız kopuzu, gırtlak ezgisi ve bozkır yeli. Robot temasınınkiler diskodan: bas gitar, elektrikli piyano, şarkı söyleyen bir robot ve yandaki kulübün uğultusu. Tuhaf'ta yumruk yağmuru, uğursuz bir gümbürtü, piyano ve bakır üflemeliler, Maske'de asit caz, kart ve kesik sesleri, camda yağmur var. Ses ve titreşim ayrı ayrı kapatılabilir |

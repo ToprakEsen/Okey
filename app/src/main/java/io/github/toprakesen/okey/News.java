@@ -7,6 +7,9 @@ import java.util.List;
 final class News {
     private static final String[][] ALL = {
             {"1.17.0",
+                    "Son taş artık her temada başka iner: ok, yumruk, kesik, lale ve ötesi",
+                    "Laf at: oyunda yüzüne dokun, bir söz seç; rakipler huylarına göre cevap verir",
+                    "Haftanın özeti: İstatistik sayfasında, resim olarak da paylaşılır",
                     "Tuhaf ve Maske temalarının artık kendi sesleri ve müziği var"},
             {"1.16.0",
                     "Yenilikler: her güncellemeden sonra neyin değiştiğini burada görürsün",

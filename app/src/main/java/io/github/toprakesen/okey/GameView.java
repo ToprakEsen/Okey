@@ -30,6 +30,7 @@ import io.github.toprakesen.okey.game.Player;
 import io.github.toprakesen.okey.game.Puzzle;
 import io.github.toprakesen.okey.game.Rivals;
 import io.github.toprakesen.okey.game.Solver;
+import io.github.toprakesen.okey.game.Talk;
 import io.github.toprakesen.okey.game.Tile;
 
 /**
@@ -139,6 +140,20 @@ final class GameView extends View implements Game.Listener {
     private final String[] says = new String[4];
     private final long[] saysUntil = new long[4];
     private final java.util.Random rnd = new java.util.Random();
+
+    // what the human can say
+    private boolean talkOpen;
+    /** Under the finger: 0… = a line, -2 = the sign beside the face. */
+    private int talkHit = -1;
+    private final RectF talkBox = new RectF(), faceBox = new RectF();
+    /** The rival who opened or took an okey last; 0 = nobody yet. */
+    private int praised;
+
+    /** The last tile of the hand on its way, and when it left. */
+    private Finale finale;
+    private long finaleAt;
+    /** Test mode: stands still at this second. */
+    private double frozen = -1;
 
     // turn limit: counts only while the table has the focus (not under a dialog or in the background)
     private final long turnLimit;
@@ -414,6 +429,8 @@ final class GameView extends View implements Game.Listener {
         feed(now);
         if (scene != null) c.drawBitmap(scene, 0, 0, copy);
         c.save();
+        double fin = finale == null ? -1 : frozen >= 0 ? frozen : (now - finaleAt) / 1000.0;
+        if (finale != null) c.translate(0, (float) finale.shake(fin) * S);
         skin.begin(c, getWidth(), getHeight());
         skin.under();
         layoutButtons();
@@ -425,23 +442,30 @@ final class GameView extends View implements Game.Listener {
         for (int p = 0; p < 4; p++) drawPile(c, p, pulse);
         if (now < hintUntil && hintMeld >= 0 && hintMeld < meldBoxes.size()) glow(c, meldBoxes.get(hintMeld), pulse);
         drawStatus(c, now);
+        if (canTalk()) skin.talkKey(talkHit == -2);
         if (seenOpen) drawSeen(c);
         for (Btn b : buttons) drawButton(b);
         drawRack(c, pulse);
         art.moving = true; drawFlies(c, now); art.moving = false;
         if (now < shuffleEnd) drawShuffle(c, now);
         skin.front();
+        if (finale != null) {
+            if (fin < Finale.LONG) finale.draw(fin);
+            else { hidden.remove(finale.tile.id); finale = null; invalidate(); } // the pile was drawn without it
+        }
         if (dragging && dragTile != null) drawHeld(c, now);
         drawSparks(c, now);
         if (lesson != null) drawGuide(c, now);
         for (int s = 1; s < 4; s++) if (says[s] != null && now < saysUntil[s])
             skin.talk(says[s], s, Math.min(Math.min(1.0, (saysUntil[s] - now) / 260.0), (now - saysUntil[s] + SAY_MS) / 160.0));
+        if (talkOpen) drawTalk(c);
+        if (says[0] != null && now < saysUntil[0]) skin.talk(says[0], Math.min(Math.min(1.0, (saysUntil[0] - now) / 260.0), (now - saysUntil[0] + SAY_MS) / 160.0));
         drawBanner(c, now);
         c.restore();
         // keep the turn pulse and animations moving
-        if (!flies.isEmpty() || dragging || !sparks.isEmpty() || now < dealUntil || now < noteStart + 400 || skin.now - skin.noteAt < 1.7 || now - turnStart < 700) postInvalidateOnAnimation();
+        if (!flies.isEmpty() || finale != null || dragging || !sparks.isEmpty() || now < dealUntil || now < noteStart + 400 || skin.now - skin.noteAt < 1.7 || now - turnStart < 700) postInvalidateOnAnimation();
         else if (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY || now < bannerUntil || now < noteUntil
-                || now < Math.max(saysUntil[1], Math.max(saysUntil[2], saysUntil[3]))) postInvalidateDelayed(33);
+                || now < Math.max(Math.max(saysUntil[0], saysUntil[1]), Math.max(saysUntil[2], saysUntil[3]))) postInvalidateDelayed(33);
     }
 
     private void seats() {
@@ -577,6 +601,79 @@ final class GameView extends View implements Game.Listener {
 
     private static final long SAY_MS = 2600;
 
+    // ------------------------------------------------------------------ talking
+
+    private boolean canTalk() { return prefs.chatter() && lesson == null && puzzle == null && !dealing() && (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY); }
+
+    private void openTalk(boolean on) {
+        talkOpen = on;
+        if (on) seenOpen = false;
+        sounds.click();
+        invalidate();
+    }
+
+    /** The place of a line in the box. */
+    private RectF talkCell(int i, RectF r) {
+        float w = (talkBox.width() - 24 - 3 * 10) / 4, h = 54, x = talkBox.left + 12 + i % 4 * (w + 10), y = talkBox.top + 12 + i / 4 * (h + 10);
+        r.set(x, y, x + w, y + h);
+        return r;
+    }
+
+    private void drawTalk(Canvas c) {
+        if (!canTalk()) { talkOpen = false; return; }
+        float bottom = (float) skin.btnY - 8;
+        talkBox.set(150, bottom - 142, 1030, bottom);
+        tmp.set(talkBox);
+        tmp.offset(0, 4);
+        fill.setColor(0x50000000);
+        plate(c, tmp, 14, fill);
+        fill.setColor(0xF21A2025);
+        plate(c, talkBox, 14, fill);
+        stroke.setColor(TileArt.withAlpha(seenGold(), 0.7f));
+        stroke.setStrokeWidth(1.6f);
+        if (Look.slanted) c.drawPath(platePath, stroke); else c.drawRoundRect(talkBox, 14, 14, stroke);
+        Talk.Line[] l = Talk.Line.values();
+        for (int i = 0; i < l.length; i++) {
+            talkCell(i, tmp);
+            fill.setColor(talkHit == i ? skin.bubble : 0x24FFFFFF);
+            plate(c, tmp, 12, fill);
+            skin.txt(l[i].text, tmp.centerX(), tmp.centerY() + 6.5, 19, talkHit == i ? skin.bubbleInk : 0xFFFFFFFF, Ink.MID, Ink.MED, tmp.width() - 16);
+        }
+    }
+
+    /** The human says something; a rival (now and then two) answers. Whoever is urged on plays at once. */
+    private void speak(Talk.Line l) {
+        talkOpen = false;
+        haptic();
+        sounds.tap();
+        says[0] = l.text;
+        saysUntil[0] = SystemClock.uptimeMillis() + SAY_MS;
+        int p = Talk.who(l, g, praised, rnd);
+        answer(l, p, 900);
+        if (l == Talk.Line.NUDGE && g.turn != 0 && !autoplay && !paused) {
+            handler.removeCallbacks(botStep);
+            handler.postDelayed(botStep, 500);
+        } else if (rnd.nextInt(10) < 3) answer(l, p % 3 + 1, 2100);
+        invalidate();
+    }
+
+    private void answer(Talk.Line l, int p, long delay) {
+        handler.postDelayed(() -> { say(p, Talk.answer(l, Rivals.styleOf(g.players[p].name), g.partners && p == Game.partner(0), rnd)); invalidate(); }, delay);
+    }
+
+    /** Test mode (--es demo finale): the last tile at this moment. */
+    void showFinale(int ms) {
+        handler.postDelayed(() -> {
+            Tile t = g.players[0].rack[0];
+            if (t == null) return;
+            hidden.add(t.id);
+            finale = new Finale(skin, t, g.jokers, slots[0].centerX(), slots[0].centerY(), tw, piles[0].centerX(), piles[0].centerY(), piles[0].width());
+            frozen = ms / 1000.0;
+            invalidate();
+        }, 3200);
+    }
+
+    void showTalk() { handler.postDelayed(() -> { openTalk(true); says[0] = Talk.Line.TEA.text; saysUntil[0] = SystemClock.uptimeMillis() + 60_000; }, 3200); }
     private boolean myDraw() { return g.turn == 0 && g.phase == Game.Phase.DRAW; }
     private boolean myPlay() { return g.turn == 0 && g.phase == Game.Phase.PLAY; }
 
@@ -724,7 +821,7 @@ final class GameView extends View implements Game.Listener {
             fly(t, !closed, from.centerX(), from.centerY(), from.width(), to.centerX(), to.centerY(), to.width(), 0, 300);
             if (to == tableRects.get(t.id)) flies.get(flies.size() - 1).toTable = true;
         }
-        for (int i = 1; i < 4; i++) says[i] = null;
+        for (int i = 0; i < 4; i++) says[i] = null;
         skin.deed = "";
         banner = null;
         sounds.rack(240);
@@ -1558,7 +1655,9 @@ final class GameView extends View implements Game.Listener {
         slotSeen.clear();
         sparks.clear();
         shuffleStart = SystemClock.uptimeMillis();
-        seenOpen = false;
+        seenOpen = talkOpen = false;
+        praised = 0;
+        finale = null;
         shuffleEnd = autoplay ? shuffleStart : shuffleStart + paced(SHUFFLE);
         final double each = paced(280) / 10.0; // between two tiles
         if (!autoplay) sounds.shuffle();
@@ -1640,6 +1739,7 @@ final class GameView extends View implements Game.Listener {
                 sounds.slam(0);
                 break;
             case OPEN:
+                if (e.player > 0) praised = e.player;
                 showBanner(e.text, TileArt.seatColor(e.player) == TileArt.GOLD ? 0xFFB07F22 : 0xFF2E5F7D);
                 if (e.player == 0) {
                     sounds.opened(420);
@@ -1657,6 +1757,7 @@ final class GameView extends View implements Game.Listener {
                     showBanner("Yerdeki okeyi aldın!", 0xFFB07F22);
                     say(g.partners ? 2 : 1 + rnd.nextInt(3), g.partners ? "Süpersin ortak!" : "Okeyi kaptın!");
                 } else {
+                    praised = e.player;
                     fly(e.tile, true, from.centerX(), from.centerY(), from.width(), seatX[e.player], seatY[e.player], ptw * 0.6f, 0, 550);
                     burst(seatX[e.player], seatY[e.player], 480);
                     showBanner(e.text, 0xFF2E5F7D);
@@ -1692,7 +1793,7 @@ final class GameView extends View implements Game.Listener {
                 break;
             case HAND_END: {
                 if (puzzle != null) { sounds.slam(300); break; }
-                if (e.player >= 0) sounds.slam(e.player == 0 && suppressFly ? 0 : 300);
+                if (e.player >= 0) lastTile(e.player);
                 final Game.HandResult r = g.last;
                 // the last hand is followed by the sound of the whole game, on the result card
                 if (!r.gameOver && r.winner >= 0) sounds.hand(r.winner == 0 || g.partners && r.winner == 2, 480);
@@ -1702,13 +1803,28 @@ final class GameView extends View implements Game.Listener {
                     else say(1 + rnd.nextInt(3), "Helal olsun!", "Şanslısın!", "Tebrikler");
                 }
                 host.onHandOver(r);
-                handler.postDelayed(() -> host.onHandEnd(r), Math.max(700, paced(r.winner >= 0 && prefs.chatter() ? 1900 : 1100)));
+                handler.postDelayed(() -> host.onHandEnd(r), Math.max(r.winner >= 0 ? 1450 : 700, paced(r.winner >= 0 && prefs.chatter() ? 1900 : 1100)));
                 break;
             }
             default:
                 break;
         }
         invalidate();
+    }
+
+    /** The tile that ended the hand does not just fly to its pile. */
+    private void lastTile(int p) {
+        List<Tile> pile = g.discards[p];
+        sounds.slam(Math.round(Finale.HIT * 1000));
+        if (W == 0 || pile.isEmpty()) return;
+        Tile t = pile.get(pile.size() - 1);
+        float x = seatX[p], y = seatY[p], w = ptw * 0.6f;
+        for (Fly f : flies) if (f.t == t) { x = f.x0; y = f.y0; w = f.w0; }
+        dropFly(t);
+        hidden.add(t.id);
+        if (skin.deed.equals("at")) skin.deed = "";
+        finale = new Finale(skin, t, g.jokers, x, y, w, piles[p].centerX(), piles[p].centerY(), piles[p].width());
+        finaleAt = SystemClock.uptimeMillis();
     }
 
     private void fly(Tile t, boolean face, float x0, float y0, float w0, float x1, float y1, float w1, long start, long dur) {
@@ -1750,6 +1866,16 @@ final class GameView extends View implements Game.Listener {
                 src = Src.NONE;
                 pressed = null;
                 for (Btn b : buttons) if (b.r.contains(x, y)) { pressed = b; invalidate(); return true; }
+                talkHit = -1;
+                if (talkOpen) {
+                    if (talkBox.contains(x, y)) {
+                        for (int i = 0; i < Talk.Line.values().length; i++) if (talkCell(i, tmp).contains(x, y)) talkHit = i;
+                        invalidate();
+                        return true;
+                    }
+                    if (!onFace(x, y)) { talkOpen = false; invalidate(); }
+                }
+                if (canTalk() && onFace(x, y)) { talkHit = -2; invalidate(); return true; }
                 if (menuBtn.contains(x, y) || scoreBtn.contains(x, y)) return true;
                 if (seenOpen && seenBox.contains(x, y)) return true;
                 if (g.phase != Game.Phase.DRAW && g.phase != Game.Phase.PLAY || dealing()) return true;
@@ -1794,6 +1920,14 @@ final class GameView extends View implements Game.Listener {
                     invalidate();
                     return true;
                 }
+                if (talkHit != -1) {
+                    int hit = talkHit;
+                    talkHit = -1;
+                    if (hit == -2) { if (onFace(x, y)) { haptic(); openTalk(!talkOpen); } }
+                    else if (talkOpen && talkCell(hit, tmp).contains(x, y)) speak(Talk.Line.values()[hit]);
+                    invalidate();
+                    return true;
+                }
                 if (menuBtn.contains(x, y) && menuBtn.contains(downX, downY)) { sounds.click(); host.onMenu(); return true; }
                 if (scoreBtn.contains(x, y) && scoreBtn.contains(downX, downY)) { sounds.click(); host.onHandEnd(null); return true; }
                 if (seenOpen && seenBox.contains(downX, downY)) { showSeen(false); return true; }
@@ -1807,11 +1941,18 @@ final class GameView extends View implements Game.Listener {
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
-                dragging = false; src = Src.NONE; dragTile = null; pressed = null;
+                dragging = false; src = Src.NONE; dragTile = null; pressed = null; talkHit = -1;
                 invalidate();
                 return true;
         }
         return super.onTouchEvent(ev);
+    }
+
+    /** The human's face and the sign beside it. */
+    private boolean onFace(float x, float y) {
+        float fx = (float) skin.faceX(), fy = (float) skin.faceY();
+        faceBox.set(-60, fy - 54, Math.min(rack.left - 4, fx + 62), fy + 40);
+        return faceBox.contains(x, y);
     }
 
     private boolean padded(RectF r, float x, float y) { return tmp2Contains(r, x, y, dp * 10); }

@@ -155,6 +155,12 @@ final class Prefs {
     String puzzles() { return sp.getString("puzzles", ""); }
     void puzzles(String v) { sp.edit().putString("puzzles", v).apply(); }
 
+    /** Weeks.save, and the Monday (epoch day) of the last week that was told about. */
+    String weeks() { return sp.getString("weeks", null); }
+    void weeks(String v) { sp.edit().putString("weeks", v).apply(); }
+    long weekTold() { return sp.getLong("weekTold", 0); }
+    void weekTold(long v) { sp.edit().putLong("weekTold", v).apply(); }
+
     /** The first lesson was offered. */
     boolean lessonOffered() { return sp.getBoolean("lessonOffered", false); }
     void lessonOffered(boolean v) { sp.edit().putBoolean("lessonOffered", v).apply(); }
