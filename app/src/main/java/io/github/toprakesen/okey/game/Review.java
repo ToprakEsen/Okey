@@ -17,12 +17,20 @@ public final class Review {
         public final String text;
         public final List<Tile> tiles;
         public final boolean good;
+        /** Only seen by looking back: nobody could have known it then. */
+        public boolean luck;
+        /** Neither good nor a mistake. */
+        boolean remark;
+        /** A chance missed at this turn; null: just a remark, or something the hand ended with. */
+        Step step;
 
         Insight(boolean good, String text, Tile... tiles) {
             this.good = good; this.text = text;
             this.tiles = new ArrayList<>();
             for (Tile t : tiles) if (t != null) this.tiles.add(t);
         }
+
+        Insight at(Step s) { step = s; return this; }
     }
 
     /** One turn of the human, after drawing. */
@@ -34,14 +42,25 @@ public final class Review {
         List<Tile> hand;
         Tile offered, drawn, discard;
         int pairsBar;
+        /** Moments on the tape: before drawing, and before discarding; -1: not taped. */
+        int drawAt = -1, at = -1;
+        /** At the discard: what was in hand, what of it could have gone on the table, what would cost a penalty, and how many of each tile lay open. */
+        List<Tile> rest = new ArrayList<>(), could = new ArrayList<>(), fits = new ArrayList<>();
+        int[] gone = new int[52];
+        /** 101: the discard cost a penalty. */
+        boolean fined;
     }
 
     final List<Step> steps = new ArrayList<>();
     Jokers jokers;
-    private boolean classic, won, opened, pairsOpened;
-    private int openValue, okeyPenalties, fitPenalties, lostOkeys;
+    boolean classic, won, opened, pairsOpened;
+    int openValue, okeyPenalties, fitPenalties, lostOkeys;
+    /** 101: by how much what is left in hand was multiplied; 0: this player wrote nothing. */
+    int factor = 1;
+    /** The moment on the tape when an okey was lost. */
+    int lostAt = -1;
     private Tile fitTile;
-    private List<Tile> left = new ArrayList<>(), couldAdd = new ArrayList<>();
+    List<Tile> left = new ArrayList<>(), couldAdd = new ArrayList<>();
 
     // ------------------------------------------------------------------ filled in by Game
 
@@ -52,6 +71,7 @@ public final class Review {
     }
 
     void step(Game g, Tile offered, Tile drawn) {
+        if (jokers == null) jokers = g.jokers; // the lesson deals its own tiles
         Step s = new Step();
         s.round = g.turnCount / 4 + 1;
         s.hand = g.players[0].hand();
@@ -60,6 +80,7 @@ public final class Review {
         s.opened = g.players[0].opened;
         s.bar = classic ? 14 : g.pointsBar(0);
         s.pairsBar = g.pairsBar(0);
+        s.drawAt = g.tape().size() - 1;
         steps.add(s);
     }
 
@@ -73,12 +94,14 @@ public final class Review {
             Step c = new Step();
             c.round = s.round; c.value = s.value; c.bar = s.bar; c.opened = s.opened; c.openedHere = s.openedHere;
             c.hand = s.hand; c.offered = s.offered; c.drawn = s.drawn; c.discard = s.discard; c.pairsBar = s.pairsBar;
+            c.drawAt = s.drawAt; c.at = s.at; c.rest = s.rest; c.could = s.could; c.fits = s.fits; c.gone = s.gone; c.fined = s.fined;
             r.steps.add(c);
         }
         r.jokers = jokers;
         r.classic = classic; r.won = won; r.opened = opened; r.pairsOpened = pairsOpened;
         r.openValue = openValue; r.okeyPenalties = okeyPenalties; r.fitPenalties = fitPenalties; r.lostOkeys = lostOkeys;
         r.fitTile = fitTile;
+        r.factor = factor; r.lostAt = lostAt;
         r.left = new ArrayList<>(left);
         r.couldAdd = new ArrayList<>(couldAdd);
         return r;
@@ -91,9 +114,32 @@ public final class Review {
         if (!steps.isEmpty()) steps.get(steps.size() - 1).openedHere = true;
     }
 
-    void discarded(Tile t) { if (!steps.isEmpty()) steps.get(steps.size() - 1).discard = t; }
+    /** Just before the tile leaves the hand. */
+    void discarded(Game g, Tile t) {
+        if (steps.isEmpty()) return;
+        Step s = steps.get(steps.size() - 1);
+        s.discard = t;
+        s.at = g.tape().size() - 1;
+        s.rest = g.players[0].hand();
+        s.could = new ArrayList<>();
+        s.fits = new ArrayList<>();
+        if (!classic) for (Tile x : s.rest) if (g.fitsTable(x)) s.fits.add(x);
+        if (!classic && g.players[0].opened) {
+            Set<Tile> lay = new HashSet<>(g.fittingTiles(0));
+            for (List<Tile> m : g.moreMelds(0)) lay.addAll(m);
+            for (Tile x : s.rest) if (lay.contains(x)) s.could.add(x);
+        }
+        s.gone = new int[52];
+        see(s, g.indicator);
+        for (Tile x : s.rest) see(s, x);
+        for (List<Tile> d : g.discards) for (Tile x : d) see(s, x);
+        for (Meld m : g.table) for (Tile x : m.tiles) see(s, x);
+    }
+
+    private void see(Step s, Tile t) { if (t != null && !jokers.isWild(t)) s.gone[jokers.idx(t)]++; }
 
     void penalty(Tile t) {
+        if (t != null && !steps.isEmpty()) steps.get(steps.size() - 1).fined = true;
         if (t == null) lostOkeys++;
         else if (jokers.isWild(t)) okeyPenalties++;
         else { fitPenalties++; fitTile = t; }
@@ -104,6 +150,11 @@ public final class Review {
         opened = g.players[0].opened;
         pairsOpened = g.players[0].pairsOpened;
         left = g.players[0].hand();
+        if (winner >= 0) {
+            List<Tile> d = g.discards[winner];
+            factor = (g.players[winner].pairsOpened ? 2 : 1) * (!d.isEmpty() && jokers.isWild(d.get(d.size() - 1)) ? 2 : 1);
+            if (g.partners && winner == Game.partner(0)) factor = 0;
+        }
         if (classic || !opened || won) return;
         Set<Tile> more = new HashSet<>(g.fittingTiles(0));
         for (List<Tile> m : g.moreMelds(0)) more.addAll(m);
@@ -127,9 +178,9 @@ public final class Review {
         return out;
     }
 
-    private int cover(List<Tile> h) { return Solver.solve(h, jokers, true, Solver.Goal.COVER, null).covered(); }
+    int cover(List<Tile> h) { return Solver.solve(h, jokers, true, Solver.Goal.COVER, null).covered(); }
 
-    private int value(List<Tile> h) { return Solver.solve(h, jokers, false, Solver.Goal.VALUE, null).value(); }
+    int value(List<Tile> h) { return Solver.solve(h, jokers, false, Solver.Goal.VALUE, null).value(); }
 
     public List<Insight> insights() {
         List<Insight> out = new ArrayList<>();
@@ -151,7 +202,10 @@ public final class Review {
             else if (!before.isEmpty()) {
                 int best = 0;
                 for (Step s : before) best = Math.max(best, s.value);
-                if (out.isEmpty()) out.add(new Insight(best >= 11, "En iyi anında 14 taşın " + best + " tanesi perdeydi."));
+                if (out.isEmpty()) {
+                    out.add(new Insight(best >= 11, "En iyi anında 14 taşın " + best + " tanesi perdeydi."));
+                    out.get(0).remark = true;
+                }
             }
             return out;
         }
@@ -174,22 +228,25 @@ public final class Review {
         else if (!opened && open == null && !before.isEmpty()) {
             Step b = before.get(0);
             for (Step s : before) if (s.bar - s.value < b.bar - b.value) b = s;
-            if (b.value < b.bar) out.add(new Insight(b.bar - b.value <= 15, "Açmaya en çok " + b.round + ". turda yaklaştın: " + b.value + " / " + b.bar + "."));
+            if (b.value < b.bar) {
+                out.add(new Insight(b.bar - b.value <= 15, "Açmaya en çok " + b.round + ". turda yaklaştın: " + b.value + " / " + b.bar + "."));
+                out.get(out.size() - 1).remark = true;
+            }
         }
         if (won) out.add(new Insight(true, "Eli " + lastRound() + ". turda bitirdin."));
         return out;
     }
 
-    private int lastRound() { return steps.isEmpty() ? 0 : steps.get(steps.size() - 1).round; }
+    int lastRound() { return steps.isEmpty() ? 0 : steps.get(steps.size() - 1).round; }
 
     /** Could have opened with the hand as it was. */
-    private Insight missedOpening(List<Step> before) {
+    Insight missedOpening(List<Step> before) {
         for (Step s : before) {
             if (s.openedHere || s.discard == null) continue;
             if (s.value >= s.bar && Solver.solve(s.hand, jokers, false, Solver.Goal.VALUE, null).covered() < s.hand.size())
-                return new Insight(false, s.round + ". turda " + s.value + " ile açabilirdin" + instead() + ".");
+                return new Insight(false, s.round + ". turda " + s.value + " ile açabilirdin" + instead() + ".").at(s);
             int pairs = Solver.pairCount(s.hand, jokers);
-            if (pairs >= s.pairsBar) return new Insight(false, s.round + ". turda " + pairs + " çiftle açabilirdin" + instead() + ".");
+            if (pairs >= s.pairsBar) return new Insight(false, s.round + ". turda " + pairs + " çiftle açabilirdin" + instead() + ".").at(s);
         }
         return null;
     }
@@ -200,7 +257,7 @@ public final class Review {
     }
 
     /** The left neighbour's discard would have been enough. */
-    private Insight missedTake(List<Step> before) {
+    Insight missedTake(List<Step> before) {
         for (Step s : before) {
             if (s.offered == null || s.drawn == null || s.openedHere) continue;
             List<Tile> h = new ArrayList<>(s.hand);
@@ -208,13 +265,13 @@ public final class Review {
             h.add(s.offered);
             Solver.Result r = Solver.solve(h, jokers, false, Solver.Goal.VALUE, s.offered);
             if (r.forcedUsed && r.value() >= s.bar && r.covered() < h.size())
-                return new Insight(false, s.round + ". turda soldaki " + name(s.offered) + " taşını alsaydın " + r.value() + " ile açabilirdin" + instead() + ".", s.offered);
+                return new Insight(false, s.round + ". turda soldaki " + name(s.offered) + " taşını alsaydın " + r.value() + " ile açabilirdin" + instead() + ".", s.offered).at(s);
         }
         return null;
     }
 
     /** Throwing something else instead of a tile would have opened earlier. */
-    private Insight kept(List<Step> before) {
+    Insight kept(List<Step> before) {
         for (int k = 1; k < before.size(); k++) {
             Step later = before.get(k);
             if (later.openedHere) return null;
@@ -228,13 +285,13 @@ public final class Review {
                 if (!r.forcedUsed || r.value() < later.bar || r.covered() > pool.size() - 2) continue;
                 if (spare(pool, Solver.realize(r.groups, pool, jokers, x), s, x) == null) continue;
                 return new Insight(false, s.round + ". turda attığın " + name(x) + " taşını tutsaydın " + later.round + ". turda "
-                        + r.value() + " ile açabilirdin" + instead() + ".", x);
+                        + r.value() + " ile açabilirdin" + instead() + ".", x).at(s);
             }
         }
         return null;
     }
 
-    private Insight keptClassic(List<Step> before) {
+    Insight keptClassic(List<Step> before) {
         for (int k = 1; k < before.size(); k++) {
             Step later = before.get(k);
             for (int i = 0; i < k; i++) {
@@ -246,7 +303,7 @@ public final class Review {
                 Solver.Result r = Solver.solve(pool, jokers, true, Solver.Goal.COVER, x);
                 if (!r.forcedUsed || r.covered() != 14) continue;
                 if (spare(pool, Solver.realize(r.groups, pool, jokers, x), s, x) == null) continue;
-                return new Insight(false, s.round + ". turda attığın " + name(x) + " taşını tutsaydın eli " + later.round + ". turda bitirebilirdin.", x);
+                return new Insight(false, s.round + ". turda attığın " + name(x) + " taşını tutsaydın eli " + later.round + ". turda bitirebilirdin.", x).at(s);
             }
         }
         return null;
@@ -260,7 +317,7 @@ public final class Review {
         return null;
     }
 
-    private boolean finishes(List<Tile> h) {
+    boolean finishes(List<Tile> h) {
         for (Tile t : h) {
             List<Tile> rest = new ArrayList<>(h);
             rest.remove(t);
@@ -269,7 +326,7 @@ public final class Review {
         return false;
     }
 
-    private String name(Tile t) {
+    String name(Tile t) {
         if (jokers.isWild(t)) return "okey";
         if (t.fake) return "sahte okey";
         return Tile.COLOR_NAMES[t.color].toLowerCase(new Locale("tr")) + " " + t.num;

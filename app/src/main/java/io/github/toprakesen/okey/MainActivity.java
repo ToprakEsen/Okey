@@ -50,6 +50,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 import io.github.toprakesen.okey.game.Bot;
+import io.github.toprakesen.okey.game.Coach;
 import io.github.toprakesen.okey.game.Cup;
 import io.github.toprakesen.okey.game.DailyLog;
 import io.github.toprakesen.okey.game.Game;
@@ -95,6 +96,8 @@ public final class MainActivity extends Activity implements GameView.Host {
     private Tasks tasks;
     /** Works out the summary of the hand that just ended. */
     private FutureTask<Summary> summary;
+    /** The coach was asked before that was done. */
+    private boolean waiting;
     private Records records;
     private Weeks weeks;
     /** Earned in the hand that just ended; shown on its result card. */
@@ -184,7 +187,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             playCup();
             gameView.setAutoplay(true, false);
         } else if (demo.startsWith("cup")) showDemoCup(demo.equals("cupwon") ? 3 : 1);
-        else if (demo.equals("summary")) showDemoSummary();
+        else if (demo.startsWith("summary") || demo.startsWith("coach")) showDemoSummary(demo.startsWith("coach"), demo.endsWith("classic") ? Game.Mode.CLASSIC : Game.Mode.YUZBIR);
         else if (demo.endsWith("win")) { showWonGame(demo.startsWith("101") ? Game.Mode.YUZBIR : Game.Mode.CLASSIC, demo.contains("esli")); }
         else {
             startGame(demo.startsWith("101") ? Game.Mode.YUZBIR : Game.Mode.CLASSIC, demo.contains("esli"));
@@ -280,21 +283,31 @@ public final class MainActivity extends Activity implements GameView.Host {
         ui.postDelayed(this::showReplay, 700);
     }
 
-    /** A hand whose summary names a missed chance. */
-    private void showDemoSummary() {
-        for (int n = 0; n < 200; n++) {
-            Game g = new Game(Game.Mode.YUZBIR, new String[]{prefs.name(), "Elif", "Kemal", "Derya"}, 1, 20, n);
-            playOut(g, 0, n);
-            boolean good = false;
-            for (Review.Insight i : g.review.insights()) if (i.text.contains("tutsaydın")) good = true;
-            if (!good || g.review.progress().size() < 4) continue;
+    /** A hand of somebody careless with different mistakes; replay: at the first of them. */
+    private void showDemoSummary(boolean replay, Game.Mode mode) {
+        for (int n = mode == Game.Mode.CLASSIC ? 70 : 51; n < 400; n++) {
+            Game g = new Game(mode, new String[]{prefs.name(), "Elif", "Kemal", "Derya"}, 1, mode == Game.Mode.CLASSIC ? 2 : 20, n);
+            g.startTape();
+            g.startHand();
+            Random careless = new Random(n);
+            Bot[] b = {new Bot(0, n), new Bot(1, n + 1), new Bot(1, n + 2), new Bot(1, n + 3)};
+            while (g.phase == Game.Phase.DRAW || g.phase == Game.Phase.PLAY) {
+                if (g.phase == Game.Phase.DRAW) b[g.turn].draw(g, g.turn);
+                else {
+                    List<Tile> h = g.players[0].hand();
+                    if (g.turn != 0 || careless.nextInt(3) > 0 || h.size() < 4 || g.discard(0, h.get(careless.nextInt(h.size()))) != null) b[g.turn].play(g, g.turn);
+                }
+            }
+            Coach k = new Coach(g.review);
+            java.util.Set<String> kinds = new java.util.HashSet<>();
+            for (Coach.Mistake m : k.mistakes) kinds.add(m.title);
+            if (kinds.size() < 3 && n < 399) continue;
             play(g, Kind.NORMAL, prefs.level(), 1, null);
             onHandOver(g.last);
-            ui.postDelayed(this::showSummary, 600);
+            ui.postDelayed(() -> { if (replay) { Summary s = new Summary(g.review); showReplay(s, s.coach.mistakes.get(0)); } else showSummary(); }, 600);
             return;
         }
     }
-
     /** Shows a page: it fades in over the old one. */
     private void go(View next) {
         while (stage.getChildCount() > 1) stage.removeViewAt(0);
@@ -671,7 +684,7 @@ public final class MainActivity extends Activity implements GameView.Host {
     }
 
     private void goBack() {
-        if (replay != null) { sounds.click(); dropReplay(); }
+        if (replay != null) { sounds.click(); boolean back = coached; dropReplay(); if (back) showSummary(); }
         else if (keceSettings != null) { sounds.click(); keceSettings.close(); }
         else if (picking) { sounds.click(); showSettings(); }
         else if (inSettings) showMenu();
@@ -862,7 +875,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             for (Records.Achievement a : fresh) e.fresh.add("Yeni başarım: " + a.title + " · " + a.detail);
             e.fresh.addAll(told);
             e.share = new Skin.Item("Resmi paylaş", null, "share", 0, () -> sharePicture(s));
-            if (summary != null) e.more = new Skin.Item("El özeti", null, "bars", 0, this::showSummary);
+            if (summary != null) e.more = new Skin.Item("Koç", null, "bars", 0, this::showSummary);
             e.home = new Skin.Item("Ana menü", null, "home", 3, this::showMenu);
             e.next = over && kind == Kind.DAILY ? new Skin.Item("Günün eli", null, "play", 3, this::showDaily)
                     : over && kind == Kind.CUP ? new Skin.Item("Turnuva", null, "cup", 3, this::showCup)
@@ -1003,36 +1016,61 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private static final class Summary {
         final Review review;
-        final List<Review.Insight> insights;
+        final Coach coach;
         final List<Review.Step> steps;
 
-        Summary(Review r) { review = r; insights = r.insights(); steps = r.progress(); }
+        Summary(Review r) { review = r; coach = new Coach(r); steps = r.progress(); }
     }
 
     /** Above the result card: how the hand grew, and what could have gone better. */
     private void showSummary() {
+        final FutureTask<Summary> job = summary;
+        if (job == null) return;
+        if (!job.isDone()) { // still working it out: open it when it is ready, the screen must not wait
+            if (waiting) return;
+            waiting = true;
+            toast("Koç eline bakıyor…");
+            ui.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (summary != job || isFinishing()) { waiting = false; return; }
+                    if (!job.isDone()) { ui.postDelayed(this, 100); return; }
+                    waiting = false;
+                    showSummary();
+                }
+            }, 100);
+            return;
+        }
         Summary s;
         try {
             s = summary.get();
         } catch (Exception e) {
-            toast("El özeti çıkarılamadı.");
+            toast("Koç bu eli çözemedi.");
             return;
         }
         boolean classic = s.review.classic();
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(Look.slanted ? heading("El özeti") : title("El özeti", 20, 0xFFFFFFFF));
+        Coach k = s.coach;
+        final Dialog[] card = {null};
+        box.addView(Look.slanted ? heading("Koç") : title("Koç", 20, 0xFFFFFFFF));
+        String most = k.mistakes.size() == 1 ? "Bu elde bir hata göze battı." : "En önemli " + k.mistakes.size() + " hatan, önem sırasıyla.";
+        TextView lead = label((k.mistakes.isEmpty() ? "Büyük bir hatan yok, eline sağlık!" : most)
+                + (k.judged > 0 ? "  " + k.judged + " atışının " + k.right + " tanesi koçun da seçimiydi." : ""), 14, 0xE6FFFFFF);
+        lead.setPadding(0, px(2), 0, px(4));
+        if (Look.slanted) lead.setGravity(Gravity.START);
+        box.addView(lead);
+        for (int i = 0; i < k.mistakes.size(); i++) box.addView(mistake(i + 1, k.mistakes.get(i), s, card), rowLp());
         if (!s.steps.isEmpty()) {
             box.addView(label(classic ? "Her turda perdeki taşların (çizgi: bitirmek için 14)" : "Her turda perlerinin puanı (çizgi: açmak için gereken)", 12, 0x99FFFFFF));
             box.addView(new Fx.Progress(this, s.steps), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(118)));
         }
-        for (Review.Insight i : s.insights) {
+        for (Review.Insight i : k.remarks) {
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(px(12), px(6), px(12), px(6));
             row.setMinimumHeight(px(42));
-            row.setBackground(surface(i.good ? 0x333FB27F : 0x33E8B04B, i.good ? 0x333FB27F : 0x33E8B04B, 12, 0));
-            TextView mark = title(i.good ? "✓" : "!", 16, i.good ? 0xFF8FE3B0 : 0xFFF4C872);
+            row.setBackground(surface(i.good ? 0x333FB27F : 0x1FFFFFFF, i.good ? 0x333FB27F : 0x1FFFFFFF, 12, 0));
+            TextView mark = title(i.good ? "✓" : "•", 16, i.good ? 0xFF8FE3B0 : 0xB3FFFFFF);
             row.addView(mark, new LinearLayout.LayoutParams(px(20), ViewGroup.LayoutParams.WRAP_CONTENT));
             TextView t = label(i.text, 14, 0xFFFFFFFF);
             t.setGravity(Gravity.START);
@@ -1042,17 +1080,57 @@ public final class MainActivity extends Activity implements GameView.Host {
             if (n > 0) row.addView(new HandStrip(this, i.tiles.subList(0, n), s.review.jokers()), new LinearLayout.LayoutParams(px(26 * n + 14), px(36)));
             box.addView(row, rowLp());
         }
-        TextView foot = label("Hesap, desteden gelen taşların ve rakiplerin hamlelerinin aynı kalacağını varsayar.", 12, 0x80FFFFFF);
+        TextView foot = label("Koç yalnız o an görebildiğin taşlara bakar; sonradan gelen taşlar yüzünden seni suçlamaz.", 12, 0x80FFFFFF);
         foot.setPadding(0, px(8), 0, 0);
         box.addView(foot);
-        if (game != null && game.tape().size() > 2) overlay(box, 600, "Eli izle", this::showReplay, "Kapat", () -> { }, true);
-        else overlay(box, 600, "Kapat", () -> { }, null, null);
+        if (game != null && game.tape().size() > 2) card[0] = overlay(box, 660, "Eli izle", () -> showReplay(s, null), "Kapat", () -> { }, true);
+        else overlay(box, 660, "Kapat", () -> { }, null, null);
+    }
+
+    /** One mistake: when, what and why, the tile thrown and the better one, and a key to that moment. */
+    private View mistake(int n, Coach.Mistake m, Summary s, Dialog[] card) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(px(12), px(8), px(10), px(8));
+        row.setBackground(surface(0x40D9534A, 0x40D9534A, 12, 0));
+        TextView no = title(Integer.toString(n), 22, 0xFFFFA59E);
+        row.addView(no, new LinearLayout.LayoutParams(px(24), ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout say = new LinearLayout(this);
+        say.setOrientation(LinearLayout.VERTICAL);
+        say.setPadding(px(8), 0, px(8), 0);
+        TextView head = title(m.round + ". tur · " + m.title + (m.cost == null ? "" : " · " + m.cost), 15, 0xFFFFFFFF), why = label(m.why, 13, 0xD9FFFFFF);
+        head.setGravity(Gravity.START);
+        why.setGravity(Gravity.START);
+        say.addView(head);
+        say.addView(why);
+        row.addView(say, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (m.did != null) row.addView(tileWith(m.did, "attın", 0xFFFFA59E, s));
+        if (m.better != null) row.addView(tileWith(m.better, m.advice, 0xFF8FE3B0, s));
+        if (game != null && m.frame >= 0 && m.frame < game.tape().size()) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(84), px(38));
+            lp.setMargins(px(8), 0, 0, 0);
+            row.addView(press("Göster", false, () -> { if (card[0] != null) card[0].dismiss(); showReplay(s, m); }), lp);
+        }
+        return row;
+    }
+
+    private View tileWith(Tile t, String under, int color, Summary s) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER_HORIZONTAL);
+        List<Tile> one = new ArrayList<>();
+        one.add(t);
+        l.addView(new HandStrip(this, one, s.review.jokers()), new LinearLayout.LayoutParams(px(42), px(40)));
+        TextView u = label(under, 11, color);
+        u.setSingleLine(true);
+        l.addView(u, new LinearLayout.LayoutParams(px(52), ViewGroup.LayoutParams.WRAP_CONTENT));
+        return l;
     }
 
     /** A card over everything with one or two keys. */
     private void overlay(View content, int width, String yes, Runnable onYes, String no, Runnable onNo) { overlay(content, width, yes, onYes, no, onNo, no == null && "Kapat".equals(yes)); }
 
-    private void overlay(View content, int width, String yes, Runnable onYes, String no, Runnable onNo, boolean cancelable) {
+    private Dialog overlay(View content, int width, String yes, Runnable onYes, String no, Runnable onNo, boolean cancelable) {
         final Dialog d = new Dialog(this, R.style.Theme_Okey_Overlay);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -1078,6 +1156,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             immersive(d.getWindow());
         }
+        return d;
     }
 
     // ------------------------------------------------------------------ news
@@ -1491,9 +1570,13 @@ public final class MainActivity extends Activity implements GameView.Host {
 
     private FrameLayout replay;
     private Runnable replayTick;
+    /** The replay was opened by the coach: back goes to it. */
+    private boolean coached;
 
-    /** The finished hand from the first tile to the last, all four hands open. */
-    private void showReplay() {
+    /** The finished hand from the first tile to the last, all four hands open; with the coach's mistakes, from one of them on. */
+    private void showReplay() { showReplay(null, null); }
+
+    private void showReplay(Summary coached, Coach.Mistake from) {
         if (game == null || game.tape().size() < 2) return;
         dropReplay();
         final List<Game.Frame> tape = new ArrayList<>(game.tape());
@@ -1505,12 +1588,37 @@ public final class MainActivity extends Activity implements GameView.Host {
         page.setPadding(px(24), px(10), px(24), px(10));
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(press("‹  Geri", false, this::dropReplay), new LinearLayout.LayoutParams(px(96), px(38)));
+        final List<Coach.Mistake> told = new ArrayList<>();
+        if (coached != null) for (Coach.Mistake m : coached.coach.mistakes) if (m.frame >= 0 && m.frame < tape.size()) told.add(m);
+        head.addView(press("‹  Geri", false, () -> { dropReplay(); if (coached != null) showSummary(); }), new LinearLayout.LayoutParams(px(96), px(38)));
         final TextView say = title("", 17, 0xFFFFFFFF);
         head.addView(say, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         final TextView count = label("", 13, 0xB3FFFFFF);
         head.addView(count, new LinearLayout.LayoutParams(px(96), ViewGroup.LayoutParams.WRAP_CONTENT));
         page.addView(head);
+        final TextView tip = label("", 13, 0xFFFFFFFF);
+        final List<TextView> marks = new ArrayList<>();
+        final IntConsumer[] jump = {null};
+        if (!told.isEmpty()) {
+            LinearLayout strip = new LinearLayout(this);
+            strip.setGravity(Gravity.CENTER_VERTICAL);
+            strip.setPadding(0, px(6), 0, 0);
+            for (int i = 0; i < told.size(); i++) {
+                final int frame = told.get(i).frame;
+                TextView b = title(Integer.toString(i + 1), 15, 0xFFFFFFFF);
+                b.setContentDescription((i + 1) + ". hata");
+                b.setOnClickListener(x -> { sounds.click(); jump[0].accept(frame); });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(40), px(36));
+                lp.setMargins(0, 0, px(6), 0);
+                strip.addView(b, lp);
+                marks.add(b);
+            }
+            tip.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            tip.setPadding(px(8), 0, 0, 0);
+            tip.setMaxLines(2);
+            strip.addView(tip, new LinearLayout.LayoutParams(0, px(36), 1));
+            page.addView(strip);
+        }
         final ReplayView v = new ReplayView(this, game, tape, prefs.avatar());
         LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
         vp.setMargins(0, px(8), 0, px(8));
@@ -1525,6 +1633,15 @@ public final class MainActivity extends Activity implements GameView.Host {
             bar.setProgress(k);
             say.setText(v.caption());
             count.setText((k + 1) + " / " + tape.size());
+            Coach.Mistake here = null;
+            for (int m = 0; m < told.size(); m++) {
+                boolean on = told.get(m).frame == k && here == null;
+                if (on) here = told.get(m);
+                marks.get(m).setBackground(surface(on ? 0xFFD9534A : 0x40D9534A, on ? 0xFFD9534A : 0x40D9534A, 10, 0));
+            }
+            tip.setText(here == null ? "Koçun söylediği anlar" : here.title + ": " + here.why);
+            tip.setTextColor(here == null ? 0x80FFFFFF : 0xFFFFFFFF);
+            v.point(here == null ? null : here.did, here == null ? null : here.better);
         };
         final Runnable stop = () -> { if (replayTick != null) ui.removeCallbacks(replayTick); replayTick = null; run[0].setText(Look.key("Oynat")); };
         final Runnable start = () -> {
@@ -1534,7 +1651,9 @@ public final class MainActivity extends Activity implements GameView.Host {
                 @Override public void run() {
                     if (replay != root || replayTick != this) return;
                     go.accept(v.at() + 1);
-                    if (v.at() >= tape.size() - 1) stop.run(); else ui.postDelayed(this, 1000);
+                    boolean read = false;
+                    for (Coach.Mistake m : told) if (m.frame == v.at()) read = true;
+                    if (v.at() >= tape.size() - 1) stop.run(); else ui.postDelayed(this, read ? 4000 : 1000);
                 }
             };
             ui.postDelayed(replayTick, 700);
@@ -1561,13 +1680,16 @@ public final class MainActivity extends Activity implements GameView.Host {
         page.addView(foot);
         root.addView(page, match());
         replay = root;
+        this.coached = coached != null;
         over.addView(root, match());
         fadeIn(root);
-        go.accept(0);
-        start.run();
+        jump[0] = i -> { stop.run(); go.accept(i); };
+        go.accept(from == null ? 0 : from.frame);
+        if (from == null) start.run();
     }
 
     private void dropReplay() {
+        coached = false;
         if (replayTick != null) ui.removeCallbacks(replayTick);
         replayTick = null;
         if (replay != null) over.removeView(replay);
@@ -2127,7 +2249,7 @@ public final class MainActivity extends Activity implements GameView.Host {
             + "• Görevler (Günün Eli sayfasında): her gün üç küçük görev. Puanlar seviyeni yükseltir; oynadığın her el de biraz puan getirir.\n"
             + "• Yedek (İstatistik sayfasının altında): bütün ilerlemeni bir dosyaya kaydeder ya da dosyadan geri yükler.\n"
             + "• Rakiplerin huyu isimlerine bağlıdır ve hiç değişmez: kimi çifte gider, kimi okeyini saklar, kimi açmak için acele etmez. Oyunda bir rakibe dokununca huyu yazar.\n"
-            + "• El özeti: el bitince hangi hamlenin sana zaman kaybettirdiğini gösterir.\n\n"
+            + "• Koç: el bitince en önemli üç hatanı, doğrusuyla birlikte gösterir. Göster tuşu seni o ana götürür.\n\n"
             + "KISAYOLLAR\n"
             + "• Seri Diz perleri, Çift Diz çiftleri yan yana dizer. Taşları ıstakada sürükleyerek de dizebilirsin.\n"
             + "• Okeye iki kez dokunmak ya da Okeyi Çevir düğmesi onu ters çevirir; okey sürükleyerek atılır.\n"

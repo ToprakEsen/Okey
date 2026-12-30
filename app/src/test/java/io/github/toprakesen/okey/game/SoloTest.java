@@ -152,7 +152,7 @@ public class SoloTest {
     // ------------------------------------------------------------------ hand summary
 
     /** Seat 0 plays the given turns: each is "drawn discard"; the others throw what they draw. Okey is black 7. */
-    private static Review play(String start, String first, String neighbour, String... turns) {
+    static Review play(String start, String first, String neighbour, String... turns) {
         Game g = new Game(Game.Mode.YUZBIR, N, 1, 20, 1);
         g.startHand();
         List<Tile> all = Tile.fullSet();

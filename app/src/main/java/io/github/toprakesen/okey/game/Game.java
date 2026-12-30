@@ -471,7 +471,7 @@ public final class Game {
         if (!pl.has(t)) return "Bu taş elinde değil.";
         if (mustUse != null) return "Aldığın taşı önce yere koymalısın (ya da geri bırak).";
         done(mark(p));
-        if (p == 0) review.discarded(t);
+        if (p == 0) review.discarded(this, t);
 
         if (classic()) {
             pl.remove(t);
@@ -497,7 +497,10 @@ public final class Game {
     }
 
     private void penalty(int p, String why, Tile t) {
-        if (p == 0) review.penalty(t);
+        if (p == 0) {
+            review.penalty(t);
+            if (t == null) review.lostAt = tape().size() - 1;
+        }
         players[p].handPenalty += 101;
         emit(EvType.PENALTY, p, null, told(p, why) + ": +101 ceza");
     }

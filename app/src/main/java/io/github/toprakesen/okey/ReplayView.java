@@ -31,6 +31,8 @@ final class ReplayView extends View {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private int at;
+    /** What the coach points at in this moment: the wrong tile and the better one, or null. */
+    private Tile bad, good;
     /** The hands of the frame shown, sorted into melds (null = a gap). */
     private final List<List<Tile>> hands = new ArrayList<>();
 
@@ -48,6 +50,8 @@ final class ReplayView extends View {
     }
 
     int at() { return at; }
+
+    void point(Tile bad, Tile good) { this.bad = bad; this.good = good; invalidate(); }
 
     void show(int i) {
         Game.Frame old = hands.isEmpty() ? null : tape.get(at), f = tape.get(i);
@@ -133,12 +137,22 @@ final class ReplayView extends View {
             if (!pile.isEmpty()) {
                 Tile t = pile.get(pile.size() - 1);
                 art.face(c, r, t, j, f.type == Game.EvType.DISCARD && t == f.tile, false, 1f);
+                ring(c, t, tw);
             } else { fill.setColor(0x26FFFFFF); c.drawRoundRect(r, tw * .14f, tw * .14f, fill); }
             write(c, name[p], cx, y + th * 1.27f, th * .2f, cell * .94f, 0xB3FFFFFF, Paint.Align.CENTER);
         }
         y += th * 1.5f;
         if (classic) older(c, f, x + pad, y, cell, H - pad - y);
         else melds(c, f, x + pad, y, w - pad * 2, H - pad - y);
+    }
+
+    private void ring(Canvas c, Tile t, float tw) {
+        if (t != bad && t != good) return;
+        fill.setStyle(Paint.Style.STROKE);
+        fill.setStrokeWidth(tw * .13f);
+        fill.setColor(t == bad ? 0xFFE5484D : 0xFF35B871);
+        c.drawRoundRect(r, tw * .14f, tw * .14f, fill);
+        fill.setStyle(Paint.Style.FILL);
     }
 
     private void panel(Canvas c, float x, float y, float w, float h, int color) {
@@ -179,7 +193,9 @@ final class ReplayView extends View {
             Tile t = l.get(i);
             if (t == null) { if (i != cut) cx += tw * .35f; continue; }
             r.set(cx + tw * .03f, y0, cx + tw * .97f, y0 + tw * 1.3f);
-            art.face(c, r, t, j, j.isWild(t), t == hot, 1f);
+            boolean told = bad != null || good != null;
+            art.face(c, r, t, j, j.isWild(t), t == hot && !told, 1f);
+            ring(c, t, tw);
             cx += tw;
         }
     }

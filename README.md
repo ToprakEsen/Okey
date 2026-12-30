@@ -90,8 +90,8 @@
 | ✅ **Günlük görevler** | Her gün kolay, orta ve zor üç küçük görev; puanları seviyeni Çaylak'tan Okey Piri'ne yükseltir |
 | 🎭 **Karakterli rakipler** | Fatma çifte gider, Mehmet okeyini saklar, Hasan acele etmez… Huylar isme bağlıdır; oyunda rakibe dokununca yazar |
 | 🥊 **Rakip karnesi** | Her rakibi kaç kez geride bıraktığın İstatistik sayfasında yazar |
-| 🎞️ **Eli izle** | Biten eli baştan sona seyret: dört elin taşları açık, hamle hamle ileri geri (El özeti içinde) |
-| 🔍 **El özeti** | El bitince: "1. turda attığın siyah 9 taşını tutsaydın 4. turda 110 ile açabilirdin." Elinin tur tur gelişimiyle birlikte |
+| 🎞️ **Eli izle** | Biten eli baştan sona seyret: dört elin taşları açık, hamle hamle ileri geri (Koç içinde) |
+| 🔍 **Koç** | El bitince en önemli üç hatan: ne attın, ne atmalıydın, neye mal oldu. "Göster" o ana götürür. Yalnız o an bilebileceğin şeylere bakar, şansa hata demez |
 
 <p align="center">
   <img src="docs/ogretici.png" width="49%" alt="Öğretici: taş işleme adımı">
@@ -99,7 +99,7 @@
 </p>
 <p align="center">
   <img src="docs/gunun-eli.png" width="49%" alt="Günün Eli">
-  <img src="docs/el-ozeti.png" width="49%" alt="El özeti">
+  <img src="docs/el-ozeti.png" width="49%" alt="Koç">
 </p>
 
 <p align="center">
@@ -220,7 +220,8 @@ app/src/main/java/io/github/toprakesen/okey/
 │   ├── Trip.java      Sefer
 │   ├── Tasks.java     Günlük görevler ve seviye
 │   ├── Backup.java    Yedek dosyası
-│   ├── Review.java    El özeti
+│   ├── Review.java    Elin kaydı
+│   ├── Coach.java     Koç: en önemli üç hata
 │   ├── Puzzle.java    Bulmacalar (res/raw/puzzles.txt; onu tools/puzzles/make.ps1 üretir)
 │   ├── Meld.java      Yerdeki perler ve işleme
 │   ├── Records.java   İstatistik ve başarımlar

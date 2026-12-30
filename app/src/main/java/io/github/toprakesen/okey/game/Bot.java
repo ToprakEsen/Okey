@@ -191,20 +191,21 @@ public final class Bot {
     private final Map<String, Integer> cache = new HashMap<>();
 
     /** How promising a hand is: tiles in sets/runs, two-tile starts, and the pairs route. */
-    private int eval(Game g, List<Tile> h) {
-        Jokers j = g.jokers;
-        StringBuilder k = new StringBuilder(g.classic() ? "c" : g.players[g.turn].opened ? "o" : "y").append(j.color).append(j.num).append(':');
+    private int eval(Game g, List<Tile> h) { return worth(g.jokers, g.classic(), g.players[g.turn].opened, h); }
+
+    int worth(Jokers j, boolean classic, boolean opened, List<Tile> h) {
+        StringBuilder k = new StringBuilder(classic ? "c" : opened ? "o" : "y").append(j.color).append(j.num).append(':');
         int[] cnt = new int[53];
         for (Tile t : h) cnt[j.isWild(t) ? 52 : j.idx(t)]++;
         for (int c : cnt) k.append((char) ('0' + c));
         String key = k.toString();
         Integer hit = cache.get(key);
         if (hit != null) return hit;
-        int s = Solver.solve(h, j, g.classic(), Solver.Goal.BOT, null).score;
+        int s = Solver.solve(h, j, classic, Solver.Goal.BOT, null).score;
         int pairs = Solver.pairCount(h, j);
-        if (g.classic()) {
+        if (classic) {
             if (pairs >= (style == Rivals.Style.PAIRS ? 3 : 4)) s = Math.max(s, pairs * (style == Rivals.Style.PAIRS ? 225 : 190) - (h.size() - pairs * 2) * 20);
-        } else if (!g.players[g.turn].opened) {
+        } else if (!opened) {
             // before opening what counts is getting the sets/runs to 101
             int v = Solver.solve(h, j, false, Solver.Goal.VALUE, null).score;
             s += v * 6;
@@ -216,7 +217,7 @@ public final class Bot {
         return s;
     }
 
-    private static List<Tile> distinct(List<Tile> h, Jokers j) {
+    static List<Tile> distinct(List<Tile> h, Jokers j) {
         List<Tile> out = new ArrayList<>();
         boolean[] seen = new boolean[53];
         for (Tile t : h) {

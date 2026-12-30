@@ -6,6 +6,10 @@ import java.util.List;
 /** What each version brought, newest first; told once after an update. */
 final class News {
     private static final String[][] ALL = {
+            {"1.18.0",
+                    "Koç: el bitince en önemli üç hatanı, doğrusuyla birlikte gösterir (eski El özeti'nin yerinde)",
+                    "Koçta Göster tuşu seni o ana götürür: attığın taş kırmızı, doğrusu yeşil çerçeveli",
+                    "Koç yalnız o an bilebileceğin şeylere bakar; şansa kalan işlere hata demez"},
             {"1.17.0",
                     "Son taş artık her temada başka iner: ok, yumruk, kesik, lale ve ötesi",
                     "Laf at: oyunda yüzüne dokun, bir söz seç; rakipler huylarına göre cevap verir",
