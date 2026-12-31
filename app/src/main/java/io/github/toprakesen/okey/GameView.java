@@ -156,7 +156,9 @@ final class GameView extends View implements Game.Listener {
     private double frozen = -1;
 
     // turn limit: counts only while the table has the focus (not under a dialog or in the background)
-    private final long turnLimit;
+    private long turnLimit;
+    /** No hints, and nothing can be taken back. */
+    private boolean alone;
     private long turnLeft, lastTick;
     private int timedTurn = -1;
 
@@ -183,6 +185,12 @@ final class GameView extends View implements Game.Listener {
         g.setListener(this);
         seeTable();
         setHapticFeedbackEnabled(true);
+    }
+
+    /** Sefer: what is special at this table. */
+    void at(io.github.toprakesen.okey.game.Trip.Stop s) {
+        alone = s.alone;
+        if (s.seconds > 0 && (turnLimit == 0 || turnLimit > s.seconds * 1000L)) turnLeft = turnLimit = s.seconds * 1000L;
     }
 
     /** A new game deals the first hand; a saved one carries on where it was left. */
@@ -803,7 +811,7 @@ final class GameView extends View implements Game.Listener {
     }
 
     /** Can the key be offered? The taking of the neighbour's tile has its own ("Geri Bırak"). */
-    private boolean canUndo() { return lesson == null && !solved && !autoplay && g.undoable() > (g.mustUse != null ? 1 : 0); }
+    private boolean canUndo() { return !alone && lesson == null && !solved && !autoplay && g.undoable() > (g.mustUse != null ? 1 : 0); }
 
     private void undo() {
         java.util.Map<Tile, RectF> was = places();
@@ -1282,7 +1290,7 @@ final class GameView extends View implements Game.Listener {
             if (selected.size() == 1) buttons.add(new Btn("At", false, () -> tryDiscard(selected.iterator().next())));
         }
         if (canUndo()) buttons.add(new Btn("Geri Al", g.turn != 0, this::undo));
-        if (myDraw() || myPlay()) buttons.add(new Btn("İpucu", false, this::hint));
+        if (!alone && (myDraw() || myPlay())) buttons.add(new Btn("İpucu", false, this::hint));
         }
         if (puzzle == null && hasOkey()) buttons.add(new Btn("Okeyi Çevir", false, this::flipOkey));
         double gap = skin.btnGap, total = -gap;

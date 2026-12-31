@@ -7,7 +7,7 @@ import java.util.List;
 /** Three small tasks a day (an easy, a middling and a hard one, the same for everybody) and the level their points add up to. */
 public final class Tasks {
     /** Where a hand was played. */
-    public enum Place { TABLE, DAILY, CUP, TRIP }
+    public enum Place { TABLE, DAILY, CUP, TRIP, LEAGUE }
 
     public enum Kind {
         HANDS("3 el oyna", 3), CLASSIC("Klasik okeyde 2 el oyna", 2), PARTNERS("Eşli 101'de bir el oyna", 1), DAILY("Günün elini oyna", 1),

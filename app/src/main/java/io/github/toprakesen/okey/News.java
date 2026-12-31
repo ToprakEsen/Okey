@@ -6,6 +6,11 @@ import java.util.List;
 /** What each version brought, newest first; told once after an update. */
 final class News {
     private static final String[][] ALL = {
+            {"1.19.0",
+                    "Lig: her hafta 12 oyuncu, 7 maç. Pazartesi ilk üç yükselir, son üç düşer (Turnuva sayfasında)",
+                    "Dört lig: Mahalle, İlçe, Türkiye ve Ustalar; rakipler her ligde güçlenir",
+                    "Sefer'in dönüş yolu: Kars'ı geçince Çanakkale'ye 12 yeni durak ve 36 yıldız",
+                    "Dönüşte masalar çetin: 121 ile açış, 20 saniyelik hamle, ipucusuz el, geriden başlama"},
             {"1.18.0",
                     "Koç: el bitince en önemli üç hatanı, doğrusuyla birlikte gösterir (eski El özeti'nin yerinde)",
                     "Koçta Göster tuşu seni o ana götürür: attığın taş kırmızı, doğrusu yeşil çerçeveli",

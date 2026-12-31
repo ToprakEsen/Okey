@@ -9,7 +9,7 @@ import java.util.Arrays;
 import java.util.stream.IntStream;
 
 public class TripTest {
-    private static final String ALL = "7,7,7,7,7,7,7,7,7,7,7,7,;0;0,0,0,0,0,0";
+    private static final String ALL = "7,7,7,7,7,7,7,7,7,7,7,7,;0;0,0,0,0,0,0"; // as saved before there was a way back;
 
     /** Plays a town with a bot of this level on the human's chair; saves and loads between the hands. */
     private static Trip play(Trip t, int stop, int level, long seed) {
@@ -78,7 +78,30 @@ public class TripTest {
             for (Trip.Goal o : s.goals) assertTrue(o.text(s).length() > 5);
         }
         assertEquals(36, Trip.load(ALL).stars());
-        assertEquals(12, Trip.load(ALL).open());
+        assertEquals(13, Trip.load(ALL).open());
+        assertEquals(12, Trip.load(ALL).done(0));
+        assertEquals(0, Trip.load(ALL).done(1));
+        assertEquals(24, Trip.STOPS.length);
+        assertEquals(24, Arrays.stream(Trip.STOPS).map(s -> s.town).distinct().count());
+        Trip t = Trip.load(ALL);
+        t.start(12, "Sen", 1);
+        assertEquals(t.save(), Trip.load(t.save()).save());
         for (String bad : new String[]{"", "x", "1,2;0;0", "9,0,0,0,0,0,0,0,0,0,0,0,;0;0,0,0,0,0,0", "0,0,0,0,0,0,0,0,0,0,0,0,;12;0,0,0,0,0,0"}) assertEquals(0, Trip.load(bad).stars());
+    }
+
+    @Test public void theWayBackHasItsOwnRules() {
+        Trip t = Trip.load(road(23));
+        Game g = t.start(13, "Sen", 1); // Diyarbakır
+        assertEquals(121, g.pointsBar(0));
+        assertEquals(6, g.pairsBar(2));
+        g.startHand();
+        g = Game.load(g.save(), 2);
+        assertEquals(121, g.pointsBar(0));
+        assertEquals(6, g.pairsBar(0));
+        assertEquals(60, t.start(18, "Sen", 1).players[0].total); // Sivas
+        assertEquals(4, t.start(15, "Sen", 1).players[0].total); // Malatya
+        assertEquals("Hamle başına 20 saniye · ipucu ve geri alma yok", Trip.STOPS[23].twist());
+        assertEquals("İpucu ve geri alma yok", Trip.STOPS[14].twist());
+        for (int i = 0; i < Trip.ROAD; i++) assertEquals(null, Trip.STOPS[i].twist());
     }
 }

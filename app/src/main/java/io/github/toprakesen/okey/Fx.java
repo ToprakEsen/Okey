@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Random;
 
 import io.github.toprakesen.okey.game.Cup;
+import io.github.toprakesen.okey.game.League;
 import io.github.toprakesen.okey.game.Review;
 import io.github.toprakesen.okey.game.Trip;
 
@@ -230,12 +231,15 @@ final class Fx {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path(), land = new Path();
         private final Trip trip;
+        /** The first town of the road that is shown. */
+        private final int from;
         private final java.util.function.IntConsumer onPick;
         int chosen;
         private float s, x0, y0;
 
-        Road(Context c, Trip trip, int chosen, java.util.function.IntConsumer onPick) {
+        Road(Context c, Trip trip, int road, int chosen, java.util.function.IntConsumer onPick) {
             super(c);
+            from = road * Trip.ROAD;
             this.trip = trip; this.chosen = chosen; this.onPick = onPick;
             p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             p.setTextAlign(Paint.Align.CENTER);
@@ -274,10 +278,10 @@ final class Fx {
             c.drawOval(x(42.6), y(38.95), x(43.25), y(38.42), p);
             c.drawOval(x(33.2), y(38.98), x(33.55), y(38.5), p);
 
-            int open = trip.open(), n = Trip.STOPS.length;
+            int open = trip.open(), n = from + Trip.ROAD;
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeCap(Paint.Cap.ROUND);
-            for (int i = 1; i < n; i++) { // the road bends a little to one side, then to the other
+            for (int i = from + 1; i < n; i++) { // the road bends a little to one side, then to the other
                 Trip.Stop a = Trip.STOPS[i - 1], b = Trip.STOPS[i];
                 float ax = x(a.lon), ay = y(a.lat), bx = x(b.lon), by = y(b.lat), k = i % 2 == 0 ? 0.13f : -0.13f;
                 path.reset();
@@ -291,7 +295,7 @@ final class Fx {
             }
             p.setPathEffect(null);
             p.setStyle(Paint.Style.FILL);
-            for (int i = 0; i < n; i++) {
+            for (int i = from; i < n; i++) {
                 Trip.Stop t = Trip.STOPS[i];
                 float x = x(t.lon), y = y(t.lat), r = 10.5f * u;
                 boolean can = i < open, now = i == chosen;
@@ -302,18 +306,20 @@ final class Fx {
                 c.drawCircle(x, y, r, p);
                 p.setColor(can ? 0xFF2A1B08 : 0xFFD5DCE0);
                 p.setTextSize(11.5f * u);
-                c.drawText(Integer.toString(i + 1), x, y + 4.1f * u, p);
+                c.drawText(Integer.toString(i - from + 1), x, y + 4.1f * u, p);
                 p.setTextSize(11.5f * u);
                 // stars and name below the town, above it where the road is crowded
-                boolean up = t.town.equals("İstanbul");
-                float ny = up ? y - r * 1.5f : y + r * 2.35f;
+                boolean up = t.town.equals("İstanbul"), side = t.town.equals("Malatya"), tight = from > 0 && s < 30 * getResources().getDisplayMetrics().density;
+                float ny = up ? y - r * 1.5f : side && !tight ? y + 2 * u : y + r * 2.35f, half = p.measureText(t.town) / 2;
+                float nx = side && !tight ? x + r * 1.6f + half : Math.max(half + u, Math.min(getWidth() - half - u, x));
                 p.setShadowLayer(2.5f * u, 0, 0, 0xE6000000);
                 p.setColor(now ? 0xFFFFE3A6 : can ? 0xFFFFFFFF : 0xA6FFFFFF);
-                c.drawText(t.town, x, ny, p);
+                if (!tight || now) c.drawText(t.town, nx, ny, p); // on a small map the numbers have to do
+                else ny -= 9 * u;
                 p.clearShadowLayer();
                 if (trip.stars(i) > 0) for (int k = 0; k < 3; k++) {
                     p.setColor(trip.has(i, k) ? 0xFFFFD257 : 0x59FFFFFF);
-                    star(c, path, p, x + (k - 1) * 9.5f * u, up ? ny - 14.5f * u : ny + 7.5f * u, 4.6f * u);
+                    star(c, path, p, nx + (k - 1) * 9.5f * u, up || side && !tight ? ny - 14.5f * u : ny + 7.5f * u, 4.6f * u);
                 }
             }
         }
@@ -322,7 +328,7 @@ final class Fx {
             if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
                 int best = -1;
                 double near = s * 1.1;
-                for (int i = 0; i < Trip.STOPS.length; i++) {
+                for (int i = from; i < from + Trip.ROAD; i++) {
                     double d = Math.hypot(e.getX() - x(Trip.STOPS[i].lon), e.getY() - y(Trip.STOPS[i].lat));
                     if (d < near) { near = d; best = i; }
                 }
@@ -336,11 +342,12 @@ final class Fx {
     static final class Faces extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final AvatarArt art = new AvatarArt();
-        private final Trip.Stop stop;
+        private final String[] rivals;
+        private final boolean partners;
 
-        Faces(Context c, Trip.Stop stop) {
+        Faces(Context c, String[] rivals, boolean partners) {
             super(c);
-            this.stop = stop;
+            this.rivals = rivals; this.partners = partners;
             p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         }
 
@@ -349,18 +356,18 @@ final class Fx {
             if (w < h * 2.35f) { // a narrow card: the names stand below
                 p.setTextAlign(Paint.Align.CENTER);
                 for (int i = 0; i < 3; i++) {
-                    boolean own = stop.partners && i == 1;
-                    art.portrait(c, w * (i + 0.5f), h * 0.32f, h * 0.3f, stop.rivals[i], -1, own ? GOLD : 0xFF6D8C94);
+                    boolean own = partners && i == 1;
+                    art.portrait(c, w * (i + 0.5f), h * 0.32f, h * 0.3f, rivals[i], -1, own ? GOLD : 0xFF6D8C94);
                     p.setTextSize(h * 0.29f);
                     p.setColor(own ? GOLD : 0xFFFFFFFF);
-                    c.drawText(own ? stop.rivals[i] + " (eş)" : stop.rivals[i], w * (i + 0.5f), h * 0.95f, p);
+                    c.drawText(own ? rivals[i] + " (eş)" : rivals[i], w * (i + 0.5f), h * 0.95f, p);
                 }
                 return;
             }
             for (int i = 0; i < 3; i++) {
-                boolean own = stop.partners && i == 1;
-                art.portrait(c, w * i + r * 1.1f, h / 2, r, stop.rivals[i], -1, own ? GOLD : 0xFF6D8C94);
-                String s = stop.rivals[i];
+                boolean own = partners && i == 1;
+                art.portrait(c, w * i + r * 1.1f, h / 2, r, rivals[i], -1, own ? GOLD : 0xFF6D8C94);
+                String s = rivals[i];
                 float x = w * i + r * 2.45f, size = h * 0.36f;
                 p.setTextSize(size);
                 float room = w - r * 2.6f, tw = p.measureText(s);
@@ -368,6 +375,65 @@ final class Fx {
                 p.setColor(own ? GOLD : 0xFFFFFFFF);
                 c.drawText(s, x, h * (own ? 0.46f : 0.63f), p);
                 if (own) { p.setTextSize(size * 0.8f); c.drawText("eşin", x, h * 0.84f, p); }
+            }
+        }
+    }
+
+    /** The league: everybody with a place, a face, the tables won and the points; green goes up, red goes down. */
+    static final class Standings extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final AvatarArt art = new AvatarArt();
+        private final League league;
+        private final List<League.Row> rows;
+        private final String me;
+        private final int face;
+
+        Standings(Context c, League league, String me, int face) {
+            super(c);
+            this.league = league; this.me = me; this.face = face;
+            rows = league.table();
+            p.setTypeface(Look.slanted ? Look.HEAD : Look.MEDIUM);
+            StringBuilder b = new StringBuilder("Lig tablosu");
+            for (int i = 0; i < rows.size(); i++) b.append(", ").append(i + 1).append(". ").append(rows.get(i).me() ? me : rows.get(i).name).append(' ').append(rows.get(i).points()).append(" puan");
+            setContentDescription(b);
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight() / (rows.size() + 0.9f), y = h * 0.9f, round = Look.slanted ? 0 : h * 0.24f;
+            float win = w * 0.76f, sum = w * 0.95f, size = h * 0.56f;
+            p.setTextSize(h * 0.44f);
+            p.setColor(0x99FFFFFF);
+            p.setTextAlign(Paint.Align.RIGHT);
+            c.drawText("Birincilik", win + p.measureText("Bir"), h * 0.6f, p);
+            c.drawText("Puan", sum, h * 0.6f, p);
+            for (int i = 0; i < rows.size(); i++, y += h) {
+                League.Row r = rows.get(i);
+                int move = league.move(i + 1);
+                float mid = y + h / 2, line = mid + size * 0.36f;
+                p.setColor(r.me() ? Look.slanted ? Look.ink(0xFF) : 0x59F4C872 : Look.slanted ? Look.ink(i % 2 == 0 ? 0xD8 : 0xB8) : i % 2 == 0 ? 0x59000000 : 0x40000000);
+                c.drawRoundRect(0, y + h * 0.04f, w, y + h * 0.96f, round, round, p);
+                if (r.me() && Look.slanted) { p.setColor(Look.key()[0] & 0xFFFFFF | 0x80000000); c.drawRect(0, y + h * 0.04f, w, y + h * 0.96f, p); }
+                if (move != 0) {
+                    p.setColor(move > 0 ? 0xFF5CC48E : 0xFFE0685E);
+                    c.drawRoundRect(0, y + h * 0.04f, w * 0.012f, y + h * 0.96f, round / 2, round / 2, p);
+                }
+                p.setTextSize(size);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setColor(r.me() ? 0xFFFFE3A6 : move > 0 ? 0xFF9BE5BC : move < 0 ? 0xFFFFB0A9 : 0xD9FFFFFF);
+                c.drawText(Integer.toString(i + 1), w * 0.06f, line, p);
+                art.portrait(c, w * 0.14f, mid, h * 0.4f, r.me() ? League.ME : r.name, r.me() ? face : -1, r.me() ? GOLD : 0xFF6D8C94);
+                p.setTextAlign(Paint.Align.LEFT);
+                p.setColor(r.me() ? 0xFFFFE3A6 : 0xFFFFFFFF);
+                String s = r.me() ? me : r.name;
+                float room = win - w * 0.24f, tw = p.measureText(s);
+                if (tw > room) p.setTextSize(size * room / tw);
+                c.drawText(s, w * 0.195f, line, p);
+                p.setTextSize(size);
+                p.setTextAlign(Paint.Align.RIGHT);
+                p.setColor(0xBFFFFFFF);
+                c.drawText(Integer.toString(r.first()), win, line, p);
+                p.setColor(r.me() ? 0xFFFFE3A6 : 0xFFFFFFFF);
+                c.drawText(Integer.toString(r.points()), sum, line, p);
             }
         }
     }

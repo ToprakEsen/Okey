@@ -55,6 +55,8 @@ public final class Game {
     public final boolean doubling;
     /** 101 only: whoever laid an okey that a rival takes off the table writes 101. */
     public boolean okeyPenalty;
+    /** 101 only: the least an opening has to be worth, and the least number of pairs. */
+    public int openMin = OPEN_MIN, openPairs = OPEN_PAIRS;
     /** Who laid each okey on the table (tile id to seat). */
     private final java.util.TreeMap<Integer, Integer> okeyBy = new java.util.TreeMap<>();
     public final Player[] players = new Player[4];
@@ -158,10 +160,10 @@ public final class Game {
     public int teamTotal(int team) { return players[team].total + players[team + 2].total; }
 
     /** Points the next opening of this player needs: 101, or more after earlier openings (katlamalı). */
-    public int pointsBar(int p) { return bar(p, OPEN_MIN, false); }
+    public int pointsBar(int p) { return bar(p, openMin, false); }
 
     /** Pairs the next pairs opening of this player needs: 5, or more after earlier ones (katlamalı). */
-    public int pairsBar(int p) { return bar(p, OPEN_PAIRS, true); }
+    public int pairsBar(int p) { return bar(p, openPairs, true); }
 
     private int bar(int p, int base, boolean pairs) {
         if (!doubling) return base;
@@ -1023,6 +1025,7 @@ public final class Game {
         kv(b, "partners", partners ? "1" : "0");
         kv(b, "doubling", doubling ? "1" : "0");
         kv(b, "okeyPenalty", okeyPenalty ? "1" : "0");
+        kv(b, "openMin", openMin + "," + openPairs);
         StringBuilder by = new StringBuilder();
         for (java.util.Map.Entry<Integer, Integer> e : okeyBy.entrySet()) by.append(by.length() > 0 ? "," : "").append(e.getKey()).append('-').append(e.getValue());
         kv(b, "okeyBy", by);
@@ -1075,6 +1078,11 @@ public final class Game {
                     seed, "1".equals(v.get("partners")), "1".equals(v.get("doubling")));
             // these two are missing in saves from before 1.6
             g.okeyPenalty = "1".equals(v.get("okeyPenalty"));
+            String min = v.get("openMin"); // missing before 1.19
+            if (min != null) {
+                g.openMin = Integer.parseInt(min.substring(0, min.indexOf(',')));
+                g.openPairs = Integer.parseInt(min.substring(min.indexOf(',') + 1));
+            }
             String by = v.get("okeyBy");
             if (by != null && !by.isEmpty()) for (String x : by.split(",")) {
                 String[] kv = x.split("-");

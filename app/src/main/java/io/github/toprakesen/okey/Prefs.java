@@ -151,6 +151,17 @@ final class Prefs {
     String tripSave() { return sp.getString("tripSave", null); }
     void trip(String road, String game) { sp.edit().putString("trip", road).putString("tripSave", game).apply(); }
 
+    /** The league (League.save), its game left unfinished, and whether it is played as classic okey. */
+    String league() { return sp.getString("league", null); }
+    String leagueSave() { return sp.getString("leagueSave", null); }
+    void league(String table, String game) { sp.edit().putString("league", table).putString("leagueSave", game).apply(); }
+    boolean leagueClassic() { return sp.getBoolean("leagueClassic", false); }
+    void leagueClassic(boolean v) { sp.edit().putBoolean("leagueClassic", v).apply(); }
+
+    /** What the menu's key opens: 0 tournament, 1 league, 2 Sefer; -1 = not chosen yet. */
+    int cupPage() { return sp.getInt("cupPage", -1); }
+    void cupPage(int v) { sp.edit().putInt("cupPage", v).apply(); }
+
     /** Stars of the puzzles (Puzzle.with). */
     String puzzles() { return sp.getString("puzzles", ""); }
     void puzzles(String v) { sp.edit().putString("puzzles", v).apply(); }

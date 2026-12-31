@@ -85,7 +85,8 @@
 | 🎓 **Öğretici** | Okeyi hiç bilmeyenler için dokuz adımlık, oynayarak öğreten bir el: diz, çek, aç, at, işle, okeyi al, bitir |
 | 📅 **Günün Eli** | Her gün tek el 101; taşlar ve rakipler o gün herkese aynı. Sonucunu paylaş, arkadaşlarınla karşılaştır, serini koru |
 | 🏆 **Turnuva** | 16 oyuncu, üç tur. Masanın ilk ikisi üst tura çıkar, finali kazanan kupayı alır. Rakipler her turda güçlenir; klasik ya da 101 |
-| 🗺️ **Sefer** | Türkiye haritasında Edirne'den Kars'a 12 durak. Her durağın kuralı, rakipleri ve üç yıldızlık hedefi başka; ilk hedef yolu açar, kaçan yıldızlar için geri dönülür |
+| 🗺️ **Sefer** | Türkiye haritasında Edirne'den Kars'a 12 durak. Her durağın kuralı, rakipleri ve üç yıldızlık hedefi başka; ilk hedef yolu açar, kaçan yıldızlar için geri dönülür. Kars'tan sonra Çanakkale'ye 12 duraklık, daha çetin bir dönüş yolu açılır |
+| 📈 **Lig** | Her hafta 12 oyuncu, 7 maç; maçlar pazar gecesine kadar istediğin zaman oynanır. Pazartesi ilk üç yükselir, son üç düşer: Mahalle, İlçe, Türkiye, Ustalar |
 | 🧠 **Bulmacalar** | Gerçek oyunlardan seçilmiş 36 an, üç tür: elini 101'e kendin tamamla, en çok taşa kalacak taşı at, eli bu turda bitir. İpucusuz ve yanılmadan çözene üç yıldız |
 | ✅ **Günlük görevler** | Her gün kolay, orta ve zor üç küçük görev; puanları seviyeni Çaylak'tan Okey Piri'ne yükseltir |
 | 🎭 **Karakterli rakipler** | Fatma çifte gider, Mehmet okeyini saklar, Hasan acele etmez… Huylar isme bağlıdır; oyunda rakibe dokununca yazar |
@@ -105,6 +106,11 @@
 <p align="center">
   <img src="docs/sefer.png" width="49%" alt="Sefer haritası">
   <img src="docs/cikan-taslar.png" width="49%" alt="Çıkan taşlar tablosu">
+</p>
+
+<p align="center">
+  <img src="docs/lig.png" width="49%" alt="Haftalık lig">
+  <img src="docs/donus-yolu.png" width="49%" alt="Sefer'in dönüş yolu">
 </p>
 
 ## Özellikler
@@ -218,6 +224,7 @@ app/src/main/java/io/github/toprakesen/okey/
 │   ├── DailyLog.java  Günün eli ve sonuçları
 │   ├── Cup.java       Turnuva
 │   ├── Trip.java      Sefer
+│   ├── League.java    Lig
 │   ├── Tasks.java     Günlük görevler ve seviye
 │   ├── Backup.java    Yedek dosyası
 │   ├── Review.java    Elin kaydı
